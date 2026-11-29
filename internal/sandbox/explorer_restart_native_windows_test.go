@@ -29,12 +29,16 @@ func TestCurrentSandboxDeferredExplorerRestart(t *testing.T) {
 		return command.CombinedOutput()
 	}
 	before, err := inspectInfrastructure(ctx)
-	if err != nil { t.Fatalf("inspect current SSH/Herdr identity: %v: %s",err,before) }
+	if err != nil {
+		t.Fatalf("inspect current SSH/Herdr identity: %v: %s", err, before)
+	}
 	t.Cleanup(func() {
-		checkContext, stop := context.WithTimeout(context.Background(),15*time.Second)
+		checkContext, stop := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stop()
 		after, err := inspectInfrastructure(checkContext)
-		if err != nil || !bytes.Equal(bytes.TrimSpace(before),bytes.TrimSpace(after)) { t.Errorf("SSH or Herdr identity changed during desktop acceptance: %v",err) }
+		if err != nil || !bytes.Equal(bytes.TrimSpace(before), bytes.TrimSpace(after)) {
+			t.Errorf("SSH or Herdr identity changed during desktop acceptance: %v", err)
+		}
 	})
 	output, err := runExplorerControllerLocally(ctx, `$ErrorActionPreference='Stop'
 $sessions = @(Get-Process explorer -ErrorAction Stop | ForEach-Object { [int]$_.SessionId } | Sort-Object -Unique)
@@ -81,7 +85,11 @@ if ($sessions.Count -ne 1 -or $sessions[0] -le 0) { throw 'Interactive Explorer 
 			readyMarker, releaseMarker := filepath.Join(root, "producer-ready.json"), filepath.Join(root, "release")
 			statusPath := filepath.Join(root, "explorer-restart-"+restartID+".json")
 			producerPath, activationPath := filepath.Join(root, "producer.ps1"), filepath.Join(root, "activate.ps1")
-			setup := provisioningPowerShellFunctionSetup(t, provisioningPowerShellFunctionSource{path: defaultProvisioningPath(t, baseProvisioningName), names: []string{"Restart-ProvisioningExplorerShell"}})
+			basePath := filepath.Join(root, baseProvisioningName)
+			if err := os.WriteFile(basePath, []byte(readDefaultBaseProvisioning(t)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			setup := provisioningPowerShellFunctionSetup(t, provisioningPowerShellFunctionSource{path: basePath, names: []string{"Restart-ProvisioningExplorerShell"}})
 			header := fmt.Sprintf("$env:HERDR_SANDBOX_STATUS_DIRECTORY=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_ID=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME=%s\nRemove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ErrorAction SilentlyContinue\n$readyMarker=%s\n$releaseMarker=%s\n$restartTaskName=%s\n$fixtureCase=%s\n", quote(root), quote(restartID), quote(taskName), quote(readyMarker), quote(releaseMarker), quote(taskName), quote(scenario))
 			if err := os.WriteFile(producerPath, []byte("$ErrorActionPreference='Stop'\n"+setup+header+string(producerBody)), 0o600); err != nil {
 				t.Fatal(err)
