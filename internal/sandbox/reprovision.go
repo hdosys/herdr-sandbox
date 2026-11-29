@@ -630,6 +630,8 @@ func runGuestProvisioning(ctx context.Context, connection Connection, snapshot p
 				_, waitErr = waitForExplorerRestartStatus(restartContext, restartStatusPath, restartID, restartTaskName)
 			}
 			cancelRestart()
+		} else if required {
+			waitErr = ctx.Err()
 		}
 		cleanupTimeout := 30 * time.Second
 		if ctx.Err() != nil {
