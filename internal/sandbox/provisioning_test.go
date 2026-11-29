@@ -560,7 +560,6 @@ func TestRetainedExplorerRestartTaskParsesInWindowsPowerShell51(t *testing.T) {
 	}
 	nested := text[start : start+end]
 	for placeholder, replacement := range map[string]string{
-		"__OWNER_PID__":   "123",
 		"__RESTART_ID__":  "20260801-080000-1234abcd",
 		"__STATUS_PATH__": `C:\SandboxStatus\explorer-restart.json`,
 		"__TASK_NAME__":   "HerdrSandbox-ExplorerRestart-20260801-080000-1234abcd",

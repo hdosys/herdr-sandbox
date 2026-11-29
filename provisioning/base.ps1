@@ -3344,14 +3344,24 @@ function Restart-ProvisioningExplorerShell {
             throw 'Explorer restart identity is invalid.'
         }
         $restartStatusPath = Join-Path $statusDirectory ('explorer-restart-' + $restartID + '.json')
+        $alreadyPrepared = [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ceq '1'
         if (Test-Path -LiteralPath $restartStatusPath) {
             $existingStatus = Get-Item -LiteralPath $restartStatusPath -Force
             if (($existingStatus.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
                 $existingStatus.PSIsContainer -or $existingStatus.Length -le 0 -or $existingStatus.Length -gt 65536) {
                 throw "Prior Explorer restart status is unsafe: $restartStatusPath"
             }
+            if ($alreadyPrepared) {
+                $prepared = [IO.File]::ReadAllText($restartStatusPath) | ConvertFrom-Json
+                if ([int]$prepared.schemaVersion -ne 1 -or [string]$prepared.restartId -cne $restartID -or
+                    [string]$prepared.taskName -cne $taskName -or [string]$prepared.state -cne 'pending' -or
+                    [int]$prepared.sessionId -ne $explorerSessionID) { throw 'Prepared Explorer restart identity changed.' }
+                Write-Host "Explorer restart already prepared; it will include $Role."
+                return
+            }
             Remove-Item -LiteralPath $restartStatusPath -Force
         }
+        if ($alreadyPrepared) { throw 'Prepared Explorer restart status is missing.' }
         $pendingStatusPath = $restartStatusPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
         $pendingStatus = [ordered]@{
             schemaVersion = 1
@@ -3369,7 +3379,6 @@ function Restart-ProvisioningExplorerShell {
         $taskService.Connect()
         $taskRoot = $taskService.GetFolder('\')
         $registeredTask = $null
-        $runningTask = $null
         try {
             $restartScript = @'
 $ErrorActionPreference = 'Stop'
@@ -3414,13 +3423,6 @@ $newExplorerProcesses = @()
 try {
     if ($sessionID -ne $expectedSessionID) {
         throw "Explorer restart task ran in session $sessionID instead of $expectedSessionID."
-    }
-    $ownerDeadline = [DateTime]::UtcNow.AddSeconds(30)
-    while ($null -ne (Get-Process -Id __OWNER_PID__ -ErrorAction SilentlyContinue)) {
-        if ([DateTime]::UtcNow -ge $ownerDeadline) {
-            throw 'Retained provisioning process did not exit before Explorer restart.'
-        }
-        Start-Sleep -Milliseconds 100
     }
     $configuredShell = [string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' `
         -Name 'Shell' -ErrorAction Stop).Shell
@@ -3467,7 +3469,7 @@ public static class HerdrSandboxShellWindow {
     $cleanupService.Connect()
     $cleanupService.GetFolder('\').DeleteTask('__TASK_NAME__', 0)
     Publish-ExplorerRestartStatus -State 'succeeded' -SessionID $sessionID `
-        -StoppedPIDs $stoppedExplorerProcessIDs -StartedPIDs @($newExplorerProcesses.Id)
+        -StoppedPIDs $stoppedExplorerProcessIDs -StartedPIDs @($newExplorerProcesses | ForEach-Object { [int]$_.Id })
 } catch {
     $message = [string]$_.Exception.Message
     try {
@@ -3479,14 +3481,13 @@ public static class HerdrSandboxShellWindow {
     }
     if ($message.Length -gt 4096) { $message = $message.Substring(0, 4096) }
     try {
-        Publish-ExplorerRestartStatus -State 'failed' -SessionID $sessionID `
-            -StoppedPIDs $stoppedExplorerProcessIDs -StartedPIDs @($newExplorerProcesses.Id) -Message $message
+        Publish-ExplorerRestartStatus -State 'failed' -SessionID $expectedSessionID `
+            -StoppedPIDs $stoppedExplorerProcessIDs -StartedPIDs @($newExplorerProcesses | ForEach-Object { [int]$_.Id }) -Message $message
     } catch { }
     exit 1
 }
 '@
-            $restartScript = $restartScript.Replace('__OWNER_PID__', [string]$PID).
-                Replace('__RESTART_ID__', $restartID).
+            $restartScript = $restartScript.Replace('__RESTART_ID__', $restartID).
                 Replace('__STATUS_PATH__', $restartStatusPath.Replace("'", "''")).
                 Replace('__TASK_NAME__', $taskName.Replace("'", "''")).
                 Replace('__SESSION_ID__', [string]$explorerSessionID)
@@ -3504,25 +3505,21 @@ public static class HerdrSandboxShellWindow {
             $action.Path = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $action.Arguments = "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $restartCommand"
             $registeredTask = $taskRoot.RegisterTaskDefinition($taskName, $definition, 2, $null, $null, 3, $null)
-            $runningTask = $registeredTask.Run($null)
-            foreach ($comObject in @($runningTask, $registeredTask, $action, $definition, $taskRoot, $taskService)) {
+            # The host starts the task only after the provisioning command returns.
+            foreach ($comObject in @($registeredTask, $action, $definition, $taskRoot, $taskService)) {
                 if ($null -ne $comObject) {
                     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($comObject)
                 }
             }
-            $runningTask = $null
             $registeredTask = $null
             $taskRoot = $null
             $taskService = $null
-            $env:HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED = '1'
-            Write-Host "Explorer shell restart scheduled in interactive session $explorerSessionID after $Role."
+            $env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED = '1'
+            Write-Host "Explorer shell restart prepared in interactive session $explorerSessionID; activation follows completed provisioning."
             return
         } catch {
-            $scheduleError = $_.Exception
+            $preparationError = $_.Exception
             $cleanupErrors = @()
-            if ($null -ne $runningTask -and [int]$runningTask.State -eq 4) {
-                try { $runningTask.Stop() } catch { $cleanupErrors += [string]$_.Exception.Message }
-            }
             if ($null -ne $registeredTask) {
                 try { $taskRoot.DeleteTask($taskName, 0) } catch { $cleanupErrors += [string]$_.Exception.Message }
             }
@@ -3530,9 +3527,9 @@ public static class HerdrSandboxShellWindow {
                 if (Test-Path -LiteralPath $restartStatusPath) {
                     Remove-Item -LiteralPath $restartStatusPath -Force
                 }
-                throw $scheduleError
+                throw $preparationError
             }
-            throw "Explorer restart scheduling failed: $($scheduleError.Message); task cleanup also failed: $($cleanupErrors -join '; ')"
+            throw "Explorer restart preparation failed: $($preparationError.Message); task cleanup also failed: $($cleanupErrors -join '; ')"
         }
     }
 

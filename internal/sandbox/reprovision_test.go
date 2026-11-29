@@ -438,9 +438,9 @@ func TestBuildReprovisionArchiveContainsOnlyCurrentProvisioningSnapshot(t *testi
 }
 
 func TestDecodeReprovisionResultIsStrict(t *testing.T) {
-	valid := []byte(`{"schemaVersion":4,"archiveSha256":"abc","projectCount":3,"explorerRestartScheduled":true,"explorerRestartId":"20260801-080000-1234abcd","explorerRestartTaskName":"HerdrSandbox-ExplorerRestart-20260801-080000-1234abcd","failures":[],"optionalFailures":[]}`)
+	valid := []byte(`{"schemaVersion":5,"archiveSha256":"abc","projectCount":3,"explorerRestartPrepared":true,"explorerRestartId":"20260801-080000-1234abcd","explorerRestartTaskName":"HerdrSandbox-ExplorerRestart-20260801-080000-1234abcd","failures":[],"optionalFailures":[]}`)
 	result, err := decodeReprovisionResult(valid)
-	if err != nil || result.ProjectCount != 3 || !result.ExplorerRestartScheduled {
+	if err != nil || result.ProjectCount != 3 || !result.ExplorerRestartPrepared {
 		t.Fatalf("result = %#v, error = %v", result, err)
 	}
 	for _, invalid := range [][]byte{
@@ -448,7 +448,7 @@ func TestDecodeReprovisionResultIsStrict(t *testing.T) {
 		bytes.Replace(valid, []byte(`"failures":[]`), []byte(`"failures":null`), 1),
 		bytes.Replace(valid, []byte(`"failures":[]`), []byte(`"failures":[""]`), 1),
 		bytes.Replace(valid, []byte(`"failures":[]`), []byte(`"failures":[1]`), 1),
-		[]byte(`{"schemaVersion":2,"archiveSha256":"abc","projectCount":3,"explorerRestartScheduled":true,"explorerRestartId":"id","explorerRestartTaskName":"task","extra":true}`),
+		[]byte(`{"schemaVersion":2,"archiveSha256":"abc","projectCount":3,"explorerRestartPrepared":true,"explorerRestartId":"id","explorerRestartTaskName":"task","extra":true}`),
 		[]byte(`{"schemaVersion":2,"archiveSha256":"abc","projectCount":3,"explorerRestartId":"id","explorerRestartTaskName":"task"}`),
 		append(append([]byte{}, valid...), []byte(` {}`)...),
 	} {
@@ -477,12 +477,22 @@ func TestExplorerRestartStatusContract(t *testing.T) {
 		{SchemaVersion: 1, RestartID: restartID, TaskName: taskName, State: explorerRestartStatusPending, SessionID: 1},
 		{SchemaVersion: 1, RestartID: restartID, TaskName: taskName, State: explorerRestartStatusSucceeded, SessionID: 1, StoppedPIDs: []int{10}, StartedPIDs: []int{10}},
 		{SchemaVersion: 1, RestartID: restartID, TaskName: taskName, State: explorerRestartStatusFailed, SessionID: 1},
+		{SchemaVersion: 1, RestartID: restartID, TaskName: taskName, State: explorerRestartStatusFailed, SessionID: 1, StartedPIDs: []int{0}, Message: "failed before a process started"},
 		{SchemaVersion: 1, RestartID: restartID, TaskName: taskName, State: "unknown", SessionID: 1, StoppedPIDs: []int{10}},
 	}
 	for _, status := range invalid {
 		if err := status.validate(); err == nil {
 			t.Fatalf("invalid Explorer restart status succeeded: %#v", status)
 		}
+	}
+	if err := valid[0].validatePrepared(restartID, taskName); err != nil {
+		t.Fatal(err)
+	}
+	if err := valid[0].validatePrepared("another-request", taskName); err == nil {
+		t.Fatal("foreign prepared request accepted")
+	}
+	if err := valid[1].validatePrepared(restartID, taskName); err == nil {
+		t.Fatal("terminal task accepted for activation")
 	}
 	path := filepath.Join(t.TempDir(), "explorer-restart.json")
 	data := []byte(`{"schemaVersion":1,"restartId":"20260801-080000-1234abcd","taskName":"HerdrSandbox-ExplorerRestart-20260801-080000-1234abcd","state":"succeeded","sessionId":1,"stoppedPids":[10],"startedPids":[11],"message":""}`)
@@ -514,8 +524,8 @@ func TestBuildReprovisionLauncherUsesBoundedArchiveInputAndHiddenGuestState(t *t
 		"Assert-GuestArchiveTree",
 		"New-Item -ItemType Directory -Path $projectsDirectory -Force",
 		`$env:HERDR_SANDBOX_STATUS_DIRECTORY = 'C:\SandboxStatus'`,
-		"HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED",
-		"explorerRestartScheduled = $explorerRestartScheduled",
+		"HERDR_SANDBOX_EXPLORER_RESTART_PREPARED",
+		"explorerRestartPrepared = $explorerRestartPrepared",
 		restartID,
 		taskName,
 		`-UserProvisioningPath (Join-Path $expanded 'user.ps1')`,

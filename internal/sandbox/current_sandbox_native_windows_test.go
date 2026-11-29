@@ -229,9 +229,48 @@ func TestCurrentSandboxProvisioning(t *testing.T) {
 	command.Env = currentSandboxProvisioningEnvironment(status, restartID)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
+	taskName := "HerdrSandbox-ExplorerRestart-" + restartID
+	t.Cleanup(func() {
+		cleanupCtx, stop := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stop()
+		script, err := buildExplorerRestartCleanupScript(taskName)
+		if err == nil {
+			_, err = runExplorerControllerLocally(cleanupCtx, script)
+		}
+		if err != nil {
+			t.Errorf("clean native Explorer request: %v", err)
+		}
+	})
 	if err := command.Run(); err != nil {
 		t.Fatalf("execute current-Sandbox provisioning: %v", err)
 	}
+	restartPath := filepath.Join(status, "explorer-restart-"+restartID+".json")
+	if restart, found, err := readOptionalStatus[explorerRestartStatus](restartPath); err != nil {
+		t.Fatal(err)
+	} else if found {
+		if err := restart.validatePrepared(restartID, taskName); err != nil {
+			t.Fatal(err)
+		}
+		script, err := buildExplorerRestartStartScript(taskName, restart.SessionID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := runExplorerControllerLocally(ctx, script); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := waitForExplorerRestartStatus(ctx, restartPath, restartID, taskName); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func runExplorerControllerLocally(ctx context.Context, script string) ([]byte, error) {
+	command := hiddenCommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("native Explorer controller: %w: %s", err, output)
+	}
+	return output, nil
 }
 
 func TestCurrentSandboxExplorerRestartPreservesDesktop(t *testing.T) {
@@ -375,7 +414,7 @@ func currentSandboxProvisioningEnvironment(status, restartID string) []string {
 			strings.EqualFold(name, "HERDR_SANDBOX_STATUS_DIRECTORY") ||
 			strings.EqualFold(name, "HERDR_SANDBOX_EXPLORER_RESTART_ID") ||
 			strings.EqualFold(name, "HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME") ||
-			strings.EqualFold(name, "HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED")) {
+			strings.EqualFold(name, "HERDR_SANDBOX_EXPLORER_RESTART_PREPARED")) {
 			continue
 		}
 		filtered = append(filtered, entry)

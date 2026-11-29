@@ -39,6 +39,9 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Fixed
 
+- Remote provisioning now activates the prepared Explorer restart only after its
+  work has completed. Early restart failures retain their actual error message
+  instead of being hidden by an invalid PID entry.
 - Refresh now applies pending remote SSH key changes to the existing guest instead
   of incorrectly requiring a new Sandbox. The saved run snapshot advances only
   after the live update has been verified.

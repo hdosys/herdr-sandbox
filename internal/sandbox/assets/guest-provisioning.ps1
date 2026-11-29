@@ -34,7 +34,7 @@ try {
     $env:HERDR_SANDBOX_STATUS_DIRECTORY = 'C:\SandboxStatus'
     $env:HERDR_SANDBOX_EXPLORER_RESTART_ID = $explorerRestartID
     $env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME = $explorerRestartTaskName
-    Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED -ErrorAction SilentlyContinue
+    Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ErrorAction SilentlyContinue
     $captured = @()
     $developmentFailures = New-Object 'Collections.Generic.List[string]'
     $optionalFailures = New-Object 'Collections.Generic.List[string]'
@@ -50,12 +50,12 @@ try {
         $detail += [string]$_.Exception.Message
         throw ($detail -join [Environment]::NewLine)
     }
-    $explorerRestartScheduled = [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED -ceq '1'
-    $restartID = if ($explorerRestartScheduled) { [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_ID } else { '' }
-    $restartTaskName = if ($explorerRestartScheduled) { [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME } else { '' }
-    Write-Output ([ordered]@{ schemaVersion = 4; archiveSha256 = $digest; projectCount = $projects.Count; explorerRestartScheduled = $explorerRestartScheduled; explorerRestartId = $restartID; explorerRestartTaskName = $restartTaskName; failures = @($developmentFailures.ToArray()); optionalFailures = @($optionalFailures.ToArray()) } | ConvertTo-Json -Compress)
+    $explorerRestartPrepared = [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ceq '1'
+    $restartID = if ($explorerRestartPrepared) { [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_ID } else { '' }
+    $restartTaskName = if ($explorerRestartPrepared) { [string]$env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME } else { '' }
+    Write-Output ([ordered]@{ schemaVersion = 5; archiveSha256 = $digest; projectCount = $projects.Count; explorerRestartPrepared = $explorerRestartPrepared; explorerRestartId = $restartID; explorerRestartTaskName = $restartTaskName; failures = @($developmentFailures.ToArray()); optionalFailures = @($optionalFailures.ToArray()) } | ConvertTo-Json -Compress)
 } finally {
-    Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_SCHEDULED -ErrorAction SilentlyContinue
+    Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ErrorAction SilentlyContinue
     Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_ID -ErrorAction SilentlyContinue
     Remove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME -ErrorAction SilentlyContinue
     Remove-Item Env:HERDR_SANDBOX_STATUS_DIRECTORY -ErrorAction SilentlyContinue

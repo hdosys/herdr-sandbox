@@ -20,7 +20,7 @@ import (
 var guestProvisioningScript string
 
 const (
-	reprovisionResultSchema        = 4
+	reprovisionResultSchema        = 5
 	explorerRestartStatusSchema    = 1
 	explorerRestartStatusPending   = "pending"
 	explorerRestartStatusSucceeded = "succeeded"
@@ -30,14 +30,14 @@ const (
 )
 
 type reprovisionResult struct {
-	SchemaVersion            int      `json:"schemaVersion"`
-	ArchiveSHA256            string   `json:"archiveSha256"`
-	ProjectCount             int      `json:"projectCount"`
-	ExplorerRestartScheduled bool     `json:"explorerRestartScheduled"`
-	ExplorerRestartID        string   `json:"explorerRestartId"`
-	ExplorerRestartTaskName  string   `json:"explorerRestartTaskName"`
-	Failures                 []string `json:"failures"`
-	OptionalFailures         []string `json:"optionalFailures"`
+	SchemaVersion           int      `json:"schemaVersion"`
+	ArchiveSHA256           string   `json:"archiveSha256"`
+	ProjectCount            int      `json:"projectCount"`
+	ExplorerRestartPrepared bool     `json:"explorerRestartPrepared"`
+	ExplorerRestartID       string   `json:"explorerRestartId"`
+	ExplorerRestartTaskName string   `json:"explorerRestartTaskName"`
+	Failures                []string `json:"failures"`
+	OptionalFailures        []string `json:"optionalFailures"`
 }
 
 type developmentProvisioningError struct {
@@ -612,17 +612,23 @@ func runGuestProvisioning(ctx context.Context, connection Connection, snapshot p
 		return err
 	}
 	finishRestart := func(required bool) (bool, error) {
-		_, found, readErr := readOptionalStatus[explorerRestartStatus](restartStatusPath)
+		status, found, readErr := readOptionalStatus[explorerRestartStatus](restartStatusPath)
 		var waitErr error
 		if readErr != nil {
 			waitErr = fmt.Errorf("read retained Explorer restart status before wait: %w", readErr)
 		} else if !found {
 			if required {
-				waitErr = errors.New("retained provisioning did not publish scheduled Explorer restart status")
+				waitErr = errors.New("retained provisioning did not publish prepared Explorer restart status")
 			}
-		} else if ctx.Err() == nil {
-			restartContext, cancelRestart := context.WithTimeout(context.WithoutCancel(ctx), explorerRestartStatusTimeout)
-			_, waitErr = waitForExplorerRestartStatus(restartContext, restartStatusPath, restartID, restartTaskName)
+		} else if required && ctx.Err() == nil {
+			restartContext, cancelRestart := context.WithTimeout(ctx, explorerRestartStatusTimeout)
+			waitErr = status.validatePrepared(restartID, restartTaskName)
+			if waitErr == nil {
+				waitErr = startRetainedExplorerRestartTask(restartContext, connection, restartTaskName, status.SessionID)
+			}
+			if waitErr == nil {
+				_, waitErr = waitForExplorerRestartStatus(restartContext, restartStatusPath, restartID, restartTaskName)
+			}
 			cancelRestart()
 		}
 		cleanupTimeout := 30 * time.Second
@@ -669,13 +675,13 @@ func runGuestProvisioning(ctx context.Context, connection Connection, snapshot p
 		}
 		return &developmentProvisioningError{failures: result.Failures, optional: result.OptionalFailures}
 	}
-	if !result.ExplorerRestartScheduled {
+	if !result.ExplorerRestartPrepared {
 		if result.ExplorerRestartID != "" || result.ExplorerRestartTaskName != "" {
-			return finishError(errors.New("retained provisioning returned Explorer restart identity without scheduling a restart"))
+			return finishError(errors.New("retained provisioning returned Explorer restart identity without preparing a restart"))
 		}
 		found, finishErr := finishRestart(false)
 		if found {
-			return errors.Join(errors.New("retained provisioning published Explorer restart status without scheduling a restart"), finishErr)
+			return errors.Join(errors.New("retained provisioning published Explorer restart status without preparing a restart"), finishErr)
 		}
 		return developmentResult(finishErr)
 	}
@@ -687,10 +693,25 @@ func runGuestProvisioning(ctx context.Context, connection Connection, snapshot p
 }
 
 func cleanupRetainedExplorerRestartTask(ctx context.Context, connection Connection, taskName string) error {
-	if !strings.HasPrefix(taskName, "HerdrSandbox-ExplorerRestart-") || len(taskName) > 128 {
-		return errors.New("retained Explorer restart task name is invalid")
+	script, err := buildExplorerRestartCleanupScript(taskName)
+	if err != nil {
+		return err
 	}
-	script := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+	output, err := runSSHPowerShell(ctx, connection, bytes.NewReader(nil), script, "clean retained Explorer restart task", 1024)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(output)) != "verified" {
+		return fmt.Errorf("clean retained Explorer restart task returned unexpected output: %s", boundedText(output))
+	}
+	return nil
+}
+
+func buildExplorerRestartCleanupScript(taskName string) (string, error) {
+	if !strings.HasPrefix(taskName, "HerdrSandbox-ExplorerRestart-") || len(taskName) > 128 {
+		return "", errors.New("retained Explorer restart task name is invalid")
+	}
+	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
 $service = New-Object -ComObject 'Schedule.Service'
 $service.Connect()
 $root = $service.GetFolder('\')
@@ -702,13 +723,35 @@ if ($tasks.Count -eq 1) {
 }
 $remaining = @($root.GetTasks(1) | Where-Object { [string]$_.Name -ceq '%s' })
 if ($remaining.Count -ne 0) { throw 'Explorer restart task cleanup verification failed.' }
-Write-Output 'verified'`, taskName, taskName, taskName)
-	output, err := runSSHPowerShell(ctx, connection, bytes.NewReader(nil), script, "clean retained Explorer restart task", 1024)
+Write-Output 'verified'`, taskName, taskName, taskName), nil
+}
+
+func buildExplorerRestartStartScript(taskName string, sessionID int) (string, error) {
+	if !strings.HasPrefix(taskName, "HerdrSandbox-ExplorerRestart-") || !runIDPattern.MatchString(strings.TrimPrefix(taskName, "HerdrSandbox-ExplorerRestart-")) || sessionID <= 0 || sessionID > 2147483647 {
+		return "", errors.New("prepared Explorer restart identity is invalid")
+	}
+	return fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+$service = New-Object -ComObject 'Schedule.Service'
+$service.Connect()
+$task = $service.GetFolder('\').GetTask('%s')
+if ([int]$task.State -ne 3 -or [int]$task.GetInstances(0).Count -ne 0) { throw 'Prepared Explorer restart task is not idle.' }
+$instance = $task.RunEx($null, 4, %d, $null)
+if ($null -eq $instance) { throw 'Explorer restart task did not return an execution instance.' }
+foreach ($item in @($instance, $task, $service)) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($item) }
+Write-Output 'started'`, taskName, sessionID), nil
+}
+
+func startRetainedExplorerRestartTask(ctx context.Context, connection Connection, taskName string, sessionID int) error {
+	script, err := buildExplorerRestartStartScript(taskName, sessionID)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(string(output)) != "verified" {
-		return fmt.Errorf("clean retained Explorer restart task returned unexpected output: %s", boundedText(output))
+	output, err := runSSHPowerShell(ctx, connection, nil, script, "start prepared Explorer restart", 1024)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(output)) != "started" {
+		return errors.New("Explorer restart activation returned unexpected output")
 	}
 	return nil
 }
@@ -814,6 +857,16 @@ func (status explorerRestartStatus) validate() error {
 	return nil
 }
 
+func (status explorerRestartStatus) validatePrepared(restartID, taskName string) error {
+	if err := status.validate(); err != nil {
+		return err
+	}
+	if status.RestartID != restartID || status.TaskName != taskName || status.State != explorerRestartStatusPending {
+		return errors.New("prepared Explorer restart status does not match the completed request")
+	}
+	return nil
+}
+
 func buildReprovisionArchive(snapshot provisioningSnapshot) ([]byte, error) {
 	var buffer bytes.Buffer
 	archive := zip.NewWriter(&buffer)
@@ -904,7 +957,7 @@ func buildReprovisionLauncher(expectedDigest string, archiveLength, projectCount
 func decodeReprovisionResult(data []byte) (reprovisionResult, error) {
 	data = bytes.TrimSpace(data)
 	if err := validateExactJSONObjectShape(data, "retained provisioning result", []string{
-		"schemaVersion", "archiveSha256", "projectCount", "explorerRestartScheduled", "explorerRestartId", "explorerRestartTaskName", "failures", "optionalFailures",
+		"schemaVersion", "archiveSha256", "projectCount", "explorerRestartPrepared", "explorerRestartId", "explorerRestartTaskName", "failures", "optionalFailures",
 	}); err != nil {
 		return reprovisionResult{}, err
 	}

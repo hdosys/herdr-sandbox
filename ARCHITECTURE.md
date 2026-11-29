@@ -243,7 +243,7 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - An absent render endpoint is acceptable.
 - The service-disabled path blocks ordinary application playback, while the input-enabled path starts muted but permits guest applications to unmute output; neither is an adversarial security boundary against administrator code in the guest.
 - The phase then performs and reads back all reviewed registry writes before any WinGet download, AppX registration, package installation, or tool provisioning. Only changed state triggers one verified Explorer restart; Winlogon owns the replacement desktop outside the short-lived provisioning process tree.
-- Bootstrap later invokes the same script's `Development` phase; a changed and verified taskbar policy triggers its separate final Explorer restart, while no second registry owner, duplicated settings table, or deferred registry refresh state exists.
+- Bootstrap later invokes the same script's `Development` phase; a changed and verified taskbar policy requests an Explorer restart. Interactive execution applies it directly; SSH execution coalesces requests into one prepared terminal action. No second registry owner or duplicated settings table exists.
 - WinGet bootstrap follows Microsoft's documented direct-package Windows Sandbox path.
 - It resolves the current stable `microsoft/winget-cli` release, binds the Microsoft App Installer bundle and dependency ZIP to that release's exact SHA-256 values, installs the x64 dependencies and bundle with `Add-AppxPackage`, and runs the installed `winget --version`; an unexpected rendering is diagnostic only.
 - The fresh guest lacks `VCRUNTIME140.dll`, which the released `herdr.exe` imports.
@@ -299,7 +299,7 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - Because the already running server cannot inherit a later machine-environment update, SSH finalization passes that resolved machine/user PATH and `HERDR_SANDBOX_HERDR_EXE` through Herdr's existing workspace launch environment for every initial mapped-project root.
 - Bootstrap uses the exact executable through the same bounded Job Object process owner for required client identity and initial workspace/pane creation. Independent SSH verification parses only bounded stdout as `status server --json` evidence for running, compatible, no restart needed, matching runtime/protocol/binary, and detached-server capability. Both Herdr-owned status parsers allow additive fields while preserving required values and duplicate-key rejection at the Go boundary; PowerShell/SSH stderr remains diagnostic and cannot corrupt JSON.
 - Ready schema 3 records distribution and runtime versions, protocol, and the exact returned executable path.
-- Development result schema 4 separates bounded required-development and optional
+- Development result schema 5 separates bounded required-development and optional
   availability failure arrays. Only a successful, integrity-checked SSH result can
   carry partial failures. Initial provisioning completes required configuration,
   Herdr and workspace verification before publishing ready. Required development
@@ -308,7 +308,8 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
   Cancellation, failed transport, invalid results and required readiness checks
   remain terminal. Direct Base invocation aggregates failures after independent
   work and exits unsuccessfully; the SSH caller receives them through the existing
-  result object instead.
+  result object instead. `explorerRestartPrepared` identifies a registered but not
+  running action; only the verified completed request may activate it.
 - Base's shared `Invoke-ProvisioningWinGet` runs WinGet through one hidden Windows PowerShell 5.1
   child of the existing process owner. The resolved executable and argument array
   travel as encoded JSON data, never interpolated commands. The PowerShell process
@@ -627,7 +628,7 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - GitHub Actions remains CI/release and fallback artifact ownership, not the local interactive guest provisioner.
 - `gh workflow run` is remote, container-oriented local emulators do not reproduce Windows Sandbox/WinGet/MSIX/Explorer/OpenSSH/Visual Studio semantics, and a self-hosted runner would add host execution, credentials, and service state.
 - Repository `cmd/task` commands may be shared by CI and explicit post-ready checks without embedding an Actions runner in the guest or rerunning full suites on every startup.
-- The registry-settings owner consumes the complete reviewed before/after delta from the privacy/debloat tool and deliberate Windows UI changes, including Explorer Folder Options and taskbar visibility settings for Search, Task View, Widgets, News and Interests, and Weather, rather than an aggressively sampled subset. Review is subtractive: only entries proven volatile, runtime-generated, duplicated, or unrelated to intended user state are removed. Exact canonical values corresponding to the user's explicitly selected ShutUp10++ switches remain included even when they restrict Defender, SmartScreen, updates, application inventory, activation, DRM, NCSI, or browser safety services; ambiguous service/autologger companions are not guessed from an aggregate audit. Base compares each declared registry kind and value before writing. On changed state, the same-session restart validates the registered Explorer shell, stops the observed process set once, and waits for Winlogon's replacement. Success requires a fresh registered shell in the expected session and system image, not merely a new PID. There is no direct Explorer child launch or repeated killing of Windows' replacement. The existing cross-session scheduled restart retains its separate owner-exit boundary. Native acceptance verifies that the registered desktop survives normal provisioning Job Object cleanup.
+- The registry-settings owner consumes the complete reviewed before/after delta from the privacy/debloat tool and deliberate Windows UI changes, including Explorer Folder Options and taskbar visibility settings for Search, Task View, Widgets, News and Interests, and Weather, rather than an aggressively sampled subset. Review is subtractive: only entries proven volatile, runtime-generated, duplicated, or unrelated to intended user state are removed. Exact canonical values corresponding to the user's explicitly selected ShutUp10++ switches remain included even when they restrict Defender, SmartScreen, updates, application inventory, activation, DRM, NCSI, or browser safety services; ambiguous service/autologger companions are not guessed from an aggregate audit. Base compares each declared registry kind and value before writing. On changed state, the same-session restart validates the registered Explorer shell, stops the observed process set once, and waits for Winlogon's replacement. Success requires a fresh registered shell in the expected session and system image, not merely a new PID. There is no direct Explorer child launch or repeated killing of Windows' replacement. Cross-session requests remain prepared until the completed SSH operation activates them, without polling a producer PID. Native acceptance covers both the direct desktop lifetime and the cross-session handoff.
 - The reviewed ShutUp10++ Chromium Edge selection is one dual-scope table written and read back under both `HKCU\SOFTWARE\Policies\Microsoft\Edge` and `HKLM\SOFTWARE\Policies\Microsoft\Edge`; the remaining Just the Browser table is machine-only. This matches the observed ShutUp10++ state, which remained incomplete when either selected scope was absent, and retains obsolete-but-explicitly-selected rows alongside supported companions. The confirmed location delta requires `LetAppsAccessLocation=2` plus `Value=Deny` in both current-user and machine ConsentStore location keys.
 - Shell-owned per-user taskbar values that return `UnauthorizedAccess` on the supported Sandbox build are not bypassed or silently skipped. Widgets/News/Weather uses the writable machine-policy owners `Dsh\AllowNewsAndInterests` and `Windows Feeds\EnableFeeds`; Explorer restart then materializes their audited disabled-by-policy state.
 - Top-level HKCU/HKLM capability consent defaults from the audited user action are explicit String settings and remain included; microphone consent alone is written as exact `Allow` when `audioInput` is true and exact `Deny` otherwise. Package/SID-specific ConsentStore descendants, AppX repository state, generated caches, and opaque binary UI/runtime blobs remain excluded. The same writer accepts only exact `DWord` and `String` values and reads every value back using its declared type.
@@ -675,11 +676,15 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - Managed Start links are checked against installed regular executables and exact
   arguments. File Pilot uses no arguments; TradingView uses only
   `--remote-debugging-port=9222`. Provider writes are HTML-encoded XML, and readback
-  must match the canonical decoded layout before an Explorer restart is scheduled.
-- SSH provisioning uses one task-owned, one-shot interactive-user restart action.
-  It waits for the owning SSH process to exit, verifies the replacement Explorer
-  PID, deletes its task, and publishes terminal evidence through `C:\SandboxStatus`.
-  Go waits on that owner. No shell launch into session 0, stored password, Taskband
+  must match the canonical decoded layout before an Explorer restart is requested.
+- SSH provisioning prepares one task-owned, one-shot interactive-user action with
+  no automatic trigger. Go starts it in the recorded interactive session only after
+  the provisioning command returns a verified result. Cancelled or invalid requests
+  clean the prepared task without starting it. The action verifies the registered
+  replacement shell, deletes its task, and publishes terminal evidence through
+  `C:\SandboxStatus`. The status identifies the requested session; early failures
+  publish empty observed PID arrays, never fabricated PID zero. Go validates and
+  waits on that owner. No shell launch into session 0, stored password, Taskband
   blob, shell pin verb, or UI-automation fallback is used.
 
 ### Visual Studio And Configuration Transfer
