@@ -60,7 +60,7 @@ if ($sessions.Count -ne 1 -or $sessions[0] -le 0) { throw 'Interactive Explorer 
 		t.Fatal(err)
 	}
 	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
-	for _, scenario := range []string{"failure", "success"} {
+	for _, scenario := range []string{"failure", "cancelled", "success"} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
 			restartID, err := newRunID()
@@ -85,13 +85,24 @@ if ($sessions.Count -ne 1 -or $sessions[0] -le 0) { throw 'Interactive Explorer 
 			readyMarker, releaseMarker := filepath.Join(root, "producer-ready.json"), filepath.Join(root, "release")
 			statusPath := filepath.Join(root, "explorer-restart-"+restartID+".json")
 			producerPath, activationPath := filepath.Join(root, "producer.ps1"), filepath.Join(root, "activate.ps1")
+			cleanupPath := filepath.Join(root, "cleanup.ps1")
+			var cleanupScripts []string
+			for _, name := range []string{producerName, taskName} {
+				script, err := buildExplorerRestartCleanupScript(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cleanupScripts = append(cleanupScripts, script)
+			}
+			if err := os.WriteFile(cleanupPath, []byte(strings.Join(cleanupScripts, "\n")), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			basePath := filepath.Join(root, baseProvisioningName)
 			if err := os.WriteFile(basePath, []byte(readDefaultBaseProvisioning(t)), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			setup := provisioningPowerShellFunctionSetup(t, provisioningPowerShellFunctionSource{path: basePath, names: []string{"Restart-ProvisioningExplorerShell"}})
-			header := fmt.Sprintf("$env:HERDR_SANDBOX_STATUS_DIRECTORY=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_ID=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME=%s\nRemove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ErrorAction SilentlyContinue\n$readyMarker=%s\n$releaseMarker=%s\n$restartTaskName=%s\n$fixtureCase=%s\n", quote(root), quote(restartID), quote(taskName), quote(readyMarker), quote(releaseMarker), quote(taskName), quote(scenario))
-			if err := os.WriteFile(producerPath, []byte("$ErrorActionPreference='Stop'\n"+setup+header+string(producerBody)), 0o600); err != nil {
+			header := fmt.Sprintf("$env:HERDR_SANDBOX_STATUS_DIRECTORY=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_ID=%s\n$env:HERDR_SANDBOX_EXPLORER_RESTART_TASK_NAME=%s\nRemove-Item Env:HERDR_SANDBOX_EXPLORER_RESTART_PREPARED -ErrorAction SilentlyContinue\n$readyMarker=%s\n$releaseMarker=%s\n$restartTaskName=%s\n$fixtureCase=%s\n$basePath=%s\n", quote(root), quote(restartID), quote(taskName), quote(readyMarker), quote(releaseMarker), quote(taskName), quote(scenario), quote(basePath))
+			if err := os.WriteFile(producerPath, []byte("$ErrorActionPreference='Stop'\n"+header+string(producerBody)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			activation, err := buildExplorerRestartStartScript(taskName, sessionID)
@@ -102,7 +113,7 @@ if ($sessions.Count -ne 1 -or $sessions[0] -le 0) { throw 'Interactive Explorer 
 				t.Fatal(err)
 			}
 			command := hiddenCommandContext(ctx, mustWindowsPowerShellPath(t), "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", driver,
-				"-ProducerPath", producerPath, "-ProducerTaskName", producerName, "-RestartTaskName", taskName, "-ReadyMarker", readyMarker, "-ReleaseMarker", releaseMarker, "-StatusPath", statusPath, "-ActivationPath", activationPath, "-ExpectedSessionID", strconv.Itoa(sessionID), "-Case", scenario)
+				"-ProducerPath", producerPath, "-ProducerTaskName", producerName, "-RestartTaskName", taskName, "-ReadyMarker", readyMarker, "-ReleaseMarker", releaseMarker, "-StatusPath", statusPath, "-ActivationPath", activationPath, "-CleanupPath", cleanupPath, "-ExpectedSessionID", strconv.Itoa(sessionID), "-Case", scenario)
 			if output, err := command.CombinedOutput(); err != nil || !strings.Contains(string(output), "verified-handoff:"+scenario) {
 				t.Fatalf("native handoff: %v: %s", err, output)
 			}
@@ -119,6 +130,14 @@ if ($sessions.Count -ne 1 -or $sessions[0] -le 0) { throw 'Interactive Explorer 
 				}
 				if _, err := waitForExplorerRestartStatus(ctx, statusPath, restartID, taskName); err == nil || !strings.Contains(err.Error(), "instead of") {
 					t.Fatalf("original restart failure was hidden by the status reader: %v", err)
+				}
+			} else if scenario == "cancelled" {
+				status, found, err := readOptionalStatus[explorerRestartStatus](statusPath)
+				if err != nil || !found {
+					t.Fatalf("cancelled request record: %v", err)
+				}
+				if err := status.validatePrepared(restartID, taskName); err != nil {
+					t.Fatalf("cancelled request was activated: %v", err)
 				}
 			} else {
 				status, err := waitForExplorerRestartStatus(ctx, statusPath, restartID, taskName)

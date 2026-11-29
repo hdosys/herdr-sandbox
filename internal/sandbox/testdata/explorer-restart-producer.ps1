@@ -1,6 +1,20 @@
 # Header and the production Restart-ProvisioningExplorerShell function are supplied
 # by the native test. This producer really runs in Task Scheduler session zero.
 $ErrorActionPreference = 'Stop'
+trap {
+    $detail = [string]$_.Exception.Message
+    if ($detail.Length -gt 4096) { $detail = $detail.Substring(0,4096) }
+    [IO.File]::WriteAllText(($readyMarker + '.error.tmp'), $detail)
+    [IO.File]::Move(($readyMarker + '.error.tmp'), ($readyMarker + '.error'))
+    exit 1
+}
+$tokens = $null
+$parseErrors = $null
+$ast = [Management.Automation.Language.Parser]::ParseFile($basePath, [ref]$tokens, [ref]$parseErrors)
+if ($parseErrors.Count -ne 0) { throw $parseErrors[0].Message }
+$restartFunction = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Restart-ProvisioningExplorerShell' }, $true)
+if ($null -eq $restartFunction) { throw 'Production Explorer restart function is missing.' }
+Invoke-Expression $restartFunction.Extent.Text
 if ([int](Get-Process -Id $PID).SessionId -ne 0) { throw 'Producer fixture must run in session zero before requesting a restart.' }
 Restart-ProvisioningExplorerShell -Role 'first native desktop change'
 Restart-ProvisioningExplorerShell -Role 'second native desktop change'

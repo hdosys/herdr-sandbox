@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -266,9 +267,11 @@ func TestCurrentSandboxProvisioning(t *testing.T) {
 
 func runExplorerControllerLocally(ctx context.Context, script string) ([]byte, error) {
 	command := hiddenCommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
-	output, err := command.CombinedOutput()
+	var diagnostics bytes.Buffer
+	command.Stderr = &diagnostics
+	output, err := command.Output()
 	if err != nil {
-		return nil, fmt.Errorf("native Explorer controller: %w: %s", err, output)
+		return nil, fmt.Errorf("native Explorer controller: %w: %s", err, boundedText(diagnostics.Bytes()))
 	}
 	return output, nil
 }

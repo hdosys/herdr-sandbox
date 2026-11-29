@@ -717,15 +717,31 @@ func buildExplorerRestartCleanupScript(taskName string) (string, error) {
 $service = New-Object -ComObject 'Schedule.Service'
 $service.Connect()
 $root = $service.GetFolder('\')
+$expectedPath = '\%s'
+$running = $service.GetRunningTasks(1)
+for ($index = 1; $index -le [int]$running.Count; $index++) {
+    $instance = $running.Item($index)
+    if ([string]$instance.Path -ceq $expectedPath) { $instance.Stop() }
+}
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+do {
+    $active = $false
+    $running = $service.GetRunningTasks(1)
+    for ($index = 1; $index -le [int]$running.Count; $index++) {
+        if ([string]$running.Item($index).Path -ceq $expectedPath) { $active = $true }
+    }
+    if (-not $active) { break }
+    if ([DateTime]::UtcNow -ge $deadline) { throw 'Owned Explorer restart task did not stop.' }
+    Start-Sleep -Milliseconds 100
+} while ($true)
 $tasks = @($root.GetTasks(1) | Where-Object { [string]$_.Name -ceq '%s' })
 if ($tasks.Count -gt 1) { throw 'Explorer restart task identity is ambiguous.' }
 if ($tasks.Count -eq 1) {
-    foreach ($instance in @($tasks[0].GetInstances(0))) { $instance.Stop() }
     $root.DeleteTask('%s', 0)
 }
 $remaining = @($root.GetTasks(1) | Where-Object { [string]$_.Name -ceq '%s' })
 if ($remaining.Count -ne 0) { throw 'Explorer restart task cleanup verification failed.' }
-Write-Output 'verified'`, taskName, taskName, taskName), nil
+Write-Output 'verified'`, taskName, taskName, taskName, taskName), nil
 }
 
 func buildExplorerRestartStartScript(taskName string, sessionID int) (string, error) {
@@ -736,7 +752,7 @@ func buildExplorerRestartStartScript(taskName string, sessionID int) (string, er
 $service = New-Object -ComObject 'Schedule.Service'
 $service.Connect()
 $task = $service.GetFolder('\').GetTask('%s')
-if ([int]$task.State -ne 3 -or [int]$task.GetInstances(0).Count -ne 0) { throw 'Prepared Explorer restart task is not idle.' }
+if ([int]$task.State -ne 3 -or [int]$task.Definition.Triggers.Count -ne 0) { throw 'Prepared Explorer restart task is not idle and untriggered.' }
 $instance = $task.RunEx($null, 4, %d, $null)
 if ($null -eq $instance) { throw 'Explorer restart task did not return an execution instance.' }
 foreach ($item in @($instance, $task, $service)) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($item) }

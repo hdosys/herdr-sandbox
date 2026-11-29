@@ -684,7 +684,10 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
   replacement shell, deletes its task, and publishes terminal evidence through
   `C:\SandboxStatus`. The status identifies the requested session; early failures
   publish empty observed PID arrays, never fabricated PID zero. Go validates and
-  waits on that owner. No shell launch into session 0, stored password, Taskband
+  waits on that owner. Cleanup selects hidden running instances by exact task path
+  through `GetRunningTasks(1)` and verifies termination before deleting the task;
+  `GetInstances(0)` does not reliably expose hidden instances. No shell launch
+  into session 0, stored password, Taskband
   blob, shell pin verb, or UI-automation fallback is used.
 
 ### Visual Studio And Configuration Transfer
