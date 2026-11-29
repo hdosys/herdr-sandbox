@@ -326,13 +326,21 @@ func TestRetainedRunPlanRequiresCompatibleExistingLaunchPlan(t *testing.T) {
 	if err != nil || !plan.Tailscale {
 		t.Fatalf("matching retained Tailscale plan = %#v, error = %v", plan, err)
 	}
-	provisioning.RemoteSSHAuthorizedKeys = []string{testEd25519PublicKey(1)}
+	previousKeys := []string{testEd25519PublicKey(1)}
+	if err := writeRemoteSSHAuthorizedKeysInput(filepath.Join(runDirectory, "input"), previousKeys); err != nil {
+		t.Fatal(err)
+	}
+	provisioning.RemoteSSHAuthorizedKeys = []string{testEd25519PublicKey(1), testEd25519PublicKey(2)}
 	plan, differences, err := retainedRunPlanDetails(active, provisioning, 4096)
-	if err != nil || len(differences) != 0 || len(plan.RemoteSSHAuthorizedKeys) != 0 {
+	if err != nil || len(differences) != 0 || !sameRemoteSSHAuthorizedKeys(plan.RemoteSSHAuthorizedKeys, previousKeys) {
 		t.Fatalf("pending keys were treated as a fixed launch change or falsely marked applied: plan=%+v differences=%v error=%v", plan, differences, err)
 	}
 	if _, err := retainedRunPlan(active, provisioning, 4096); err != nil {
 		t.Fatalf("key-only refresh demanded a new guest: %v", err)
+	}
+	stored, err := readRemoteSSHAuthorizedKeysInput(filepath.Join(runDirectory, "input"))
+	if err != nil || !sameRemoteSSHAuthorizedKeys(stored, previousKeys) {
+		t.Fatalf("planning advanced authorization without a live update: keys=%v error=%v", stored, err)
 	}
 	if err := writeRemoteSSHAuthorizedKeysInput(filepath.Join(runDirectory, "input"), provisioning.RemoteSSHAuthorizedKeys); err != nil {
 		t.Fatal(err)

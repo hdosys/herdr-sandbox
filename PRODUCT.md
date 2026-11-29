@@ -298,13 +298,13 @@ explicitly stated otherwise.
   launch, the guest is preserved; minimal bootstrap may finish independently.
   Development cancellation closes the SSH input lease and waits boundedly for
   its owned process tree to terminate before reporting the cancelled attempt.
-- `up` resumes exact app-owned starting or connectable guests and failed attempts
-  that already established SSH, as well as ready guests. Correct a failed profile
-  and rerun `up`; matching installed tooling is reused. Unmanaged, changed-mapping,
+- `up` continues unfinished initial setup of exact app-owned starting or connectable
+  guests and opens an initialized usable guest. Correct a failed later update and
+  run `refresh` to resume it; matching installed tooling is reused. Unmanaged, changed-mapping,
   or ownership-uncertain state remains refused. A receiver crash with uncertain
   leftover transfer state is reported without automatically deleting its inputs.
   Windows-equivalent mapped-path casing and ordering do not force replacement.
-- Current package additions, removals, and version selections are applied by retained reprovisioning. Changed retained plans still name the exact differing audio input, audio output, memory, cache, folder mounts, workspace, Tailscale, remote SSH authorized keys, or residual launch-contract fields.
+- Current package additions, removals, and version selections are applied by retained reprovisioning. Changed retained plans still name the exact differing audio input, audio output, memory, cache, folder mounts, workspace, Tailscale, or residual launch-contract fields. Remote SSH keys are mutable authorization: `refresh` applies pending key changes to the existing endpoint. Key-only changes do not require `down` or a new guest.
 - `status` summarizes app-owned guest usability separately from the current or latest setup result, with warnings and next actions. Missing completion evidence is explicit. `status --verbose` additionally shows start time, age, versions/protocol, workspace identities, bounded timings, diagnostics, processes, and guest free capacity queried over verified SSH. Capacity describes the guest `C:` logical volume, not its host-storage footprint. Status waits only boundedly for the lifecycle lock and may return a stable read-only snapshot while retained reprovisioning owns it. Exit status is zero only for `ready`; non-ready states return one. A failed setup can coexist with a usable ready guest and remains visible in both output forms.
 - `down` warns before any mutation that guest-only data will be lost and host
   edits are not rolled back, then requires confirmation or `--yes`. It bounds
