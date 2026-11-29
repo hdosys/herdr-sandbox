@@ -769,7 +769,7 @@ func startRetainedExplorerRestartTask(ctx context.Context, connection Connection
 		return err
 	}
 	if strings.TrimSpace(string(output)) != "started" {
-		return errors.New("Explorer restart activation returned unexpected output")
+		return errors.New("explorer restart activation returned unexpected output")
 	}
 	return nil
 }
