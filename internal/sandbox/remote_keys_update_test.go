@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,9 @@ func TestRemoteKeysCurrentSandbox(t *testing.T) {
 	}
 	if err := json.Unmarshal(processBefore, &state); err != nil || state.TailscaleIPv4 == "" {
 		t.Fatal("remote endpoint address unavailable")
+	}
+	if address, err := netip.ParseAddr(state.TailscaleIPv4); err != nil || !address.Is4() {
+		t.Fatal("remote endpoint address is not a valid IPv4 literal")
 	}
 	temporary := t.TempDir()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
@@ -142,8 +146,46 @@ func TestRemoteKeysCurrentSandbox(t *testing.T) {
 	if err := apply(ctx, persistDevice(RemoteChange{Action: "rename", Device: "Temporary device", Name: "Renamed device"}), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := apply(ctx, persistDevice(RemoteChange{Action: "replace", Device: "Renamed device", PublicKey: replacementKey}), false); err != nil {
+	// Exercise the SAME Go SSH-and-snapshot transaction used by remote apply and
+	// refresh, not only the guest script. A rejected channel must not publish keys.
+	inputDirectory := filepath.Join(temporary, "run-input")
+	if err := os.Mkdir(inputDirectory, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if err := writeRemoteSSHAuthorizedKeysInput(inputDirectory, proposed); err != nil {
+		t.Fatal(err)
+	}
+	inputPath := remoteSSHAuthorizedKeysInputPath(inputDirectory)
+	beforeInput, err := os.ReadFile(inputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectionFor := func(name, privateKey string) Connection {
+		config := renderSSHConfig(connectionStatus{IP: state.TailscaleIPv4, SSHUser: remoteSSHUser}, privateKey, knownHosts, state.TailscaleIPv4)
+		path := filepath.Join(temporary, name)
+		if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Connection{SSHConfigPath: path, SSHTarget: sshTargetName}
+	}
+	desired := persistDevice(RemoteChange{Action: "replace", Device: "Renamed device", PublicKey: replacementKey})
+	denied := connectionFor("denied-config", replacementIdentity)
+	if err := applyRemoteKeysToRun(ctx, denied, inputDirectory, desired); err == nil || !strings.Contains(err.Error(), "Permission denied (publickey)") {
+		t.Fatalf("unapproved channel did not fail at authentication: %v", err)
+	}
+	if data, _ := os.ReadFile(inputPath); !bytes.Equal(data, beforeInput) {
+		t.Fatal("failed live application advanced the run snapshot")
+	}
+	authorized := connectionFor("authorized-config", identity)
+	if err := applyRemoteKeysToRun(ctx, authorized, inputDirectory, desired); err != nil {
+		t.Fatal(err)
+	}
+	expectedInput, err := encodeRemoteSSHAuthorizedKeys(desired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(inputPath); !bytes.Equal(data, expectedInput) {
+		t.Fatal("verified live update did not publish the run snapshot")
 	}
 	if output, err := connect(identity); err == nil || !strings.Contains(string(output), "Permission denied (publickey)") {
 		t.Fatalf("replaced key stayed authorized: %v: %s", err, output)

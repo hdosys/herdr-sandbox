@@ -327,8 +327,12 @@ func TestRetainedRunPlanRequiresCompatibleExistingLaunchPlan(t *testing.T) {
 		t.Fatalf("matching retained Tailscale plan = %#v, error = %v", plan, err)
 	}
 	provisioning.RemoteSSHAuthorizedKeys = []string{testEd25519PublicKey(1)}
-	if _, err := retainedRunPlan(active, provisioning, 4096); err == nil || !strings.Contains(err.Error(), "remote SSH authorized keys") {
-		t.Fatalf("changed retained remote key selection error = %v", err)
+	plan, differences, err := retainedRunPlanDetails(active, provisioning, 4096)
+	if err != nil || len(differences) != 0 || len(plan.RemoteSSHAuthorizedKeys) != 0 {
+		t.Fatalf("pending keys were treated as a fixed launch change or falsely marked applied: plan=%+v differences=%v error=%v", plan, differences, err)
+	}
+	if _, err := retainedRunPlan(active, provisioning, 4096); err != nil {
+		t.Fatalf("key-only refresh demanded a new guest: %v", err)
 	}
 	if err := writeRemoteSSHAuthorizedKeysInput(filepath.Join(runDirectory, "input"), provisioning.RemoteSSHAuthorizedKeys); err != nil {
 		t.Fatal(err)

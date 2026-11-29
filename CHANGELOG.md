@@ -39,6 +39,9 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Fixed
 
+- Refresh now applies pending remote SSH key changes to the existing guest instead
+  of incorrectly requiring a new Sandbox. The saved run snapshot advances only
+  after the live update has been verified.
 - Explorer restarts during in-place provisioning now leave the replacement desktop
   owned by Windows, so it survives the provisioning process cleanup.
 - Large direct package downloads no longer stall behind Windows PowerShell 5.1's

@@ -94,39 +94,48 @@ func ApplyRemoteKeys(ctx context.Context, approvedKeys []string) (applied bool, 
 	if err != nil {
 		return false, err
 	}
-	inputPath := remoteSSHAuthorizedKeysInputPath(filepath.Join(runDirectory, "input"))
+	if err := applyRemoteKeysToRun(ctx, connection, filepath.Join(runDirectory, "input"), provisioning.RemoteSSHAuthorizedKeys); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// applyRemoteKeysToRun is shared by device management and retained provisioning.
+// Callers hold the lifecycle lock and provide the selected full key set, including
+// the reserved host key. Publish the run snapshot only after verified SSH success.
+func applyRemoteKeysToRun(ctx context.Context, connection Connection, inputDirectory string, keys []string) error {
+	inputPath := remoteSSHAuthorizedKeysInputPath(inputDirectory)
 	original, exists, err := readBoundedRegularFile(inputPath, maximumRemoteSSHAuthorizedKeys*maximumRemoteSSHAuthorizedKeySize)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !exists {
-		return false, errors.New("active remote authorization snapshot is missing")
+		return errors.New("active remote authorization snapshot is missing")
 	}
 	if _, err := decodeRemoteSSHAuthorizedKeys(original); err != nil {
-		return false, err
+		return err
 	}
-	keys := provisioning.RemoteSSHAuthorizedKeys
 	launcher, err := remoteKeysUpdateScript(keys)
 	if err != nil {
-		return false, err
+		return err
 	}
 	operationContext, cancel := context.WithTimeout(ctx, remoteSSHVerificationTimeout)
 	defer cancel()
 	output, err := runSSHPowerShell(operationContext, connection, nil, launcher, "update remote SSH access", maximumRemoteSSHResultBytes)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if _, err := decodeRemoteSSHRuntimeResult(output); err != nil {
-		return false, err
+		return err
 	}
 	encoded, err := encodeRemoteSSHAuthorizedKeys(keys)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := writeFileAtomicallyIfUnchanged(inputPath, original, encoded, 0o600); err != nil {
-		return false, fmt.Errorf("remote keys applied, but active plan could not be saved; run sandbox remote apply to reconcile: %w", err)
+		return fmt.Errorf("remote keys applied, but active plan could not be saved; run sandbox remote apply to reconcile: %w", err)
 	}
-	return true, nil
+	return nil
 }
 
 func verifyApprovedRemoteKeys(configured, approved []string) error {

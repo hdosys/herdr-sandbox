@@ -160,6 +160,25 @@ func provisionSession(ctx context.Context, options Options, plan runPlan, ready 
 	if err := installRunConnectionAlias(plan.DataDirectory, connection); err != nil {
 		return Connection{}, err
 	}
+	applySelectedRemoteKeys := func() error {
+		if sameRemoteSSHAuthorizedKeys(plan.RemoteSSHAuthorizedKeys, provisioning.RemoteSSHAuthorizedKeys) {
+			return nil
+		}
+		if err := updateOperation("remote-ssh-keys", "Applying configured device access without restarting the guest."); err != nil {
+			return err
+		}
+		fmt.Fprintln(options.Output, "Applying and verifying changed remote SSH keys...")
+		if err := applyRemoteKeysToRun(ctx, connection, plan.InputDirectory, provisioning.RemoteSSHAuthorizedKeys); err != nil {
+			return fmt.Errorf("apply configured remote SSH keys; guest preserved: %w", err)
+		}
+		plan.RemoteSSHAuthorizedKeys = provisioning.RemoteSSHAuthorizedKeys
+		return nil
+	}
+	if wasReady {
+		if err := applySelectedRemoteKeys(); err != nil {
+			return Connection{}, err
+		}
+	}
 	snapshot, cleanupSnapshot, err := prepareRetainedProvisioningSnapshot(ctx, plan, provisioning)
 	if err != nil {
 		return Connection{}, err
@@ -238,7 +257,7 @@ func provisionSession(ctx context.Context, options Options, plan runPlan, ready 
 		connection.HerdrProtocol = hostHerdr.protocol
 		connection.herdrRuntimeVersion = hostHerdr.runtimeVersion
 		if err := verifyGuestHerdr(ctx, connection); err != nil {
-			return Connection{}, fmt.Errorf("verify ready guest during continuation (use --refresh if its runtime changed): %w", err)
+			return Connection{}, fmt.Errorf("verify ready guest during continuation (use sandbox refresh if its runtime changed): %w", err)
 		}
 		if err := hostHerdr.verifyUnchanged(ctx); err != nil {
 			return Connection{}, err
@@ -348,10 +367,10 @@ func provisionSession(ctx context.Context, options Options, plan runPlan, ready 
 			return Connection{}, err
 		}
 	}
-	if len(plan.RemoteSSHAuthorizedKeys) > 0 && !tailscaleReady {
+	if len(provisioning.RemoteSSHAuthorizedKeys) > 0 && !tailscaleReady {
 		recordFailure("Remote SSH", errors.New("blocked because Tailscale setup failed"))
 	}
-	if len(plan.RemoteSSHAuthorizedKeys) > 0 && tailscaleReady {
+	if len(provisioning.RemoteSSHAuthorizedKeys) > 0 && tailscaleReady {
 		if !wasReady {
 			if err := updateOperation("remote-ssh-preparation", "Preparing general SSH access over Tailscale."); err != nil {
 				return Connection{}, err
@@ -360,6 +379,9 @@ func provisionSession(ctx context.Context, options Options, plan runPlan, ready 
 				return Connection{}, err
 			}
 			if err := activateRemoteSSH(ctx, connection); err != nil {
+				return Connection{}, err
+			}
+			if err := applySelectedRemoteKeys(); err != nil {
 				return Connection{}, err
 			}
 		}
@@ -406,7 +428,7 @@ func finishDevelopmentProvisioning(connection Connection, failure *developmentPr
 		return connection, failure
 	}
 	if failure != nil && len(failure.optional) > 0 {
-		fmt.Fprintln(output, "Sandbox ready; optional features unavailable. Correct the reported runtime fault, then run `sandbox up` to resume. No automatic package-cache repair was attempted.")
+		fmt.Fprintln(output, "Sandbox ready; optional features unavailable. Correct the reported runtime fault, then use `sandbox status` for the continuation command. No automatic package-cache repair was attempted.")
 	}
 	return connection, nil
 }
@@ -475,9 +497,8 @@ func retainedRunPlanDetails(active activeSession, provisioning provisioningPlan,
 	if err != nil {
 		return runPlan{}, nil, err
 	}
-	if !sameRemoteSSHAuthorizedKeys(runningRemoteSSHAuthorizedKeys, provisioning.RemoteSSHAuthorizedKeys) {
-		differences = append(differences, "remote SSH authorized keys")
-	}
+	// Keys are mutable authorization, not a fixed WSB launch setting. Retain the
+	// last applied snapshot here; provisioning reconciles changes over verified SSH.
 	if err := validatePhysicalMappings(dataDirectory, inputDirectory, statusDirectory, cacheDirectory, worktreeDirectory, modelsDirectory, mounts, workspaces); err != nil {
 		return runPlan{}, nil, err
 	}

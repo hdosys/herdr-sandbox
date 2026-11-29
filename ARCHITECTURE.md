@@ -521,6 +521,11 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
   current sessions. With no managed guest, changes wait for the next explicit
   `up`; no guest is started. A non-ready or non-tailnet guest is preserved and
   reported rather than automatically replaced.
+- Remote keys are mutable authorization, not fixed WSB launch settings. Retained
+  provisioning uses the same SSH-and-run-snapshot transaction as device management:
+  a ready guest is reconciled before the longer refresh work; unfinished initial
+  setup reconciles after establishing its endpoint. Planning retains the last
+  applied snapshot and never marks desired keys applied before verified success.
 
 ### Package And Agent Sync Planning
 
