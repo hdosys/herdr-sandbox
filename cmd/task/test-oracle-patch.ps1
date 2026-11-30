@@ -18,7 +18,10 @@ try {
     foreach ($entry in $manifest.files.PSObject.Properties) {
         $source = Join-Path $PackageRoot $entry.Name
         $expected = $entry.Value.original
-        if ($InstalledRevision) { $expected = $installedManifest.files.($entry.Name).patched }
+        if ($InstalledRevision) {
+            $installedEntry = $installedManifest.files.PSObject.Properties[$entry.Name]
+            if ($installedEntry) { $expected = $installedEntry.Value.patched }
+        }
         if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -cne $expected) { throw "Unexpected Oracle input: $($entry.Name)" }
         $target = Join-Path $stage $entry.Name
         New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null

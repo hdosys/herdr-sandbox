@@ -107,6 +107,50 @@ diff --git a/dist/src/browser/actions/deepResearch.js b/dist/src/browser/actions
 +        await Runtime.evaluate({ expression: "window.__oracleDeepResearchDispatchGuard?.cleanup()", returnByValue: true });
 +    }
 +}
+@@ -1148,8 +1148,10 @@
+-    const plusBtn = document.querySelector(${plusBtnSelector}) ||
+-      Array.from(document.querySelectorAll('button')).find(
+-        b => addFilesLabels.some(label =>
+-          normalizeText(b.getAttribute('aria-label') || '').includes(label)
+-        )
+-      );
+-    if (!plusBtn) return { status: 'plus-button-missing' };
+-    dispatchClickSequence(plusBtn);
++    if (!findDeepResearchItem({ requirePopover: true })) {
++      const plusBtn = document.querySelector(${plusBtnSelector}) ||
++        Array.from(document.querySelectorAll('button')).find(
++          b => addFilesLabels.some(label =>
++            normalizeText(b.getAttribute('aria-label') || '').includes(label)
++          )
++        );
++      if (!plusBtn) return { status: 'plus-button-missing' };
++      dispatchClickSequence(plusBtn);
++    }
+diff --git a/dist/src/browser/actions/attachments.js b/dist/src/browser/actions/attachments.js
+--- a/dist/src/browser/actions/attachments.js
++++ b/dist/src/browser/actions/attachments.js
+@@ -1263,1 +1263,2 @@
+     let lastVerboseLog = 0;
++    let lastObservedState = null;
+@@ -1475,1 +1476,10 @@
+         if (value) {
++            lastObservedState = {
++                sendButton: value.state,
++                uploading: value.uploading === true,
++                filesAttached: value.filesAttached === true,
++                attachedNameCount: (value.attachedNames ?? []).length,
++                inputFileCount: (value.inputNames ?? []).length,
++                confirmedExpectedCount: (value.confirmedNames ?? []).length,
++                uiFileCount: value.fileCount ?? 0,
++            };
+@@ -1599,1 +1609,6 @@
+-    throw new Error("Attachments did not finish uploading before timeout.");
++    throw new BrowserAutomationError("Attachments did not finish uploading before timeout.", {
++        stage: "attachment-upload",
++        code: "attachment-readiness-timeout",
++        expectedCount: expectedNormalized.length,
++        lastObservedState,
++    });
 diff --git a/dist/src/browser/providers/chatgptDomProvider.js b/dist/src/browser/providers/chatgptDomProvider.js
 --- a/dist/src/browser/providers/chatgptDomProvider.js
 +++ b/dist/src/browser/providers/chatgptDomProvider.js

@@ -30,6 +30,9 @@ represent failed tag attempts; this changelog does not recreate them.
 - Oracle is pinned with an integrity-checked research-selection correction so an
   inactive menu option cannot masquerade as selected Deep Research. Submission
   stops if the research selection is lost before sending.
+- Deep Research activation preserves an already-open tools menu after file
+  upload. Upload timeouts retain bounded readiness state without file names or
+  prompt content, while still stopping before submission.
 - Tailscale joins an existing tailnet through one browser sign-in and reuses the
   protected Sandbox identity on later starts, without a manually created auth key
   or mandatory device tag.

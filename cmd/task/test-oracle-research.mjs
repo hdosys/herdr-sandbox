@@ -5,7 +5,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const moduleURL = pathToFileURL(path.join(process.argv[2], 'dist/src/browser/actions/deepResearch.js'));
-const { buildDeepResearchSelectedExpression, requireDeepResearchSelected, withDeepResearchDispatch } = await import(moduleURL);
+const { buildDeepResearchSelectedExpression, requireDeepResearchSelected, withDeepResearchDispatch, buildActivateDeepResearchExpressionForTest } = await import(moduleURL);
+const { INPUT_SELECTORS, DEEP_RESEARCH_PLUS_BUTTON } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/constants.js')));
+const { waitForAttachmentCompletion } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/actions/attachments.js')));
 class Element {
   constructor({ hidden = false, menu = false, text = '' } = {}) {
     Object.assign(this, { hidden, menu, textContent: text });
@@ -72,4 +74,43 @@ await withDeepResearchDispatch(runtime, async () => {
   listeners.get('click')({ ...event, type: 'click' });
 });
 assert.equal(listeners.size, 0);
-console.log('Oracle selection positives, inactive/hidden negatives, pre-send and event-delivery loss checks passed.');
+// Uploading may leave the tools menu open. Activation must select research,
+// not toggle that already-open menu closed and rely on a subsequent retry.
+for (const initiallyOpen of [true, false]) {
+  mentions = [];
+  pills = [];
+  let menuOpen = initiallyOpen;
+  const menu = new Element();
+  const option = new Element({ text: 'Deep research Get a detailed report' });
+  option.closest = selector => selector.includes('.popover') ? menu : option;
+  option.dispatchEvent = event => {
+    if (event.type === 'click') { menuOpen = false; mentions = [new Element()]; }
+  };
+  const plus = new Element();
+  plus.dispatchEvent = event => { if (event.type === 'click') menuOpen = !menuOpen; };
+  document.querySelector = selector => selector === DEEP_RESEARCH_PLUS_BUTTON ? plus : null;
+  document.querySelectorAll = selector => {
+    if (INPUT_SELECTORS.includes(selector) || selector === 'input, textarea, [contenteditable="true"]') return [editor];
+    return menuOpen ? [option] : [];
+  };
+  const result = await vm.runInNewContext(buildActivateDeepResearchExpressionForTest(), {
+    ...context, EventTarget: Element, MouseEvent: class { constructor(type) { this.type = type; } },
+    setTimeout: callback => queueMicrotask(callback),
+  });
+  assert.equal(result.status, 'activated', `research must activate with menu initially ${initiallyOpen ? 'open' : 'closed'}`);
+  assert.equal(selected(), true);
+}
+await assert.rejects(waitForAttachmentCompletion({ evaluate: async () => ({ result: { value: {
+  state: 'disabled', uploading: true, filesAttached: true,
+  attachedNames: ['private-name.md'], inputNames: [], confirmedNames: [], fileCount: 1,
+} } }) }, 10, ['private-name.md'], () => {}), error => {
+  assert.equal(error.details.code, 'attachment-readiness-timeout');
+  assert.equal(error.details.expectedCount, 1);
+  assert.deepEqual(error.details.lastObservedState, {
+    sendButton: 'disabled', uploading: true, filesAttached: true,
+    attachedNameCount: 1, inputFileCount: 0, confirmedExpectedCount: 0, uiFileCount: 1,
+  });
+  assert.equal(JSON.stringify(error.details).includes('private-name'), false);
+  return true;
+});
+console.log('Oracle selection, dispatch, open/closed tools menu and bounded upload-failure evidence checks passed.');
