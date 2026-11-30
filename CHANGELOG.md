@@ -33,6 +33,9 @@ represent failed tag attempts; this changelog does not recreate them.
 - Deep Research activation preserves an already-open tools menu after file
   upload. Upload timeouts retain bounded readiness state without file names or
   prompt content, while still stopping before submission.
+- Oracle waits for the effort selector to become usable before opening it,
+  avoiding a failed first Pro selection during composer startup without adding
+  retries or extending the existing deadline.
 - Tailscale joins an existing tailnet through one browser sign-in and reuses the
   protected Sandbox identity on later starts, without a manually created auth key
   or mandatory device tag.

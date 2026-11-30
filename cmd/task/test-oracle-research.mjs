@@ -8,6 +8,8 @@ const moduleURL = pathToFileURL(path.join(process.argv[2], 'dist/src/browser/act
 const { buildDeepResearchSelectedExpression, requireDeepResearchSelected, withDeepResearchDispatch, buildActivateDeepResearchExpressionForTest } = await import(moduleURL);
 const { INPUT_SELECTORS, DEEP_RESEARCH_PLUS_BUTTON } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/constants.js')));
 const { waitForAttachmentCompletion } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/actions/attachments.js')));
+const { buildThinkingTimeExpressionForTest } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/actions/thinkingTime.js')));
+const { MODEL_BUTTON_SELECTOR, MENU_CONTAINER_SELECTOR, MENU_ITEM_SELECTOR } = await import(pathToFileURL(path.join(process.argv[2], 'dist/src/browser/constants.js')));
 class Element {
   constructor({ hidden = false, menu = false, text = '' } = {}) {
     Object.assign(this, { hidden, menu, textContent: text });
@@ -113,4 +115,57 @@ await assert.rejects(waitForAttachmentCompletion({ evaluate: async () => ({ resu
   assert.equal(JSON.stringify(error.details).includes('private-name'), false);
   return true;
 });
-console.log('Oracle selection, dispatch, open/closed tools menu and bounded upload-failure evidence checks passed.');
+// The composer can be visible while its effort trigger is temporarily disabled.
+// Use the original expression and its existing deadline with a controlled clock.
+for (const readyAfter of [0, 250, Infinity]) {
+  let clock = 0;
+  let open = false;
+  let disabledDispatches = 0;
+  class Control extends Element {
+    constructor(text, attributes = {}) { super({ text }); this.attributes = attributes; this.tagName = 'BUTTON'; }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    querySelectorAll() { return []; }
+    matches() { return false; }
+  }
+  const form = new Control('');
+  const trigger = new Control('6 Pro', {
+    'aria-label': 'Select ChatGPT model', 'aria-haspopup': 'menu',
+    'aria-controls': 'effort-menu', 'data-composer-navigation-target': 'reasoning',
+  });
+  trigger.disabled = readyAfter > 0;
+  trigger.closest = selector => selector === 'form[data-chatgpt-composer]' ? form : null;
+  trigger.dispatchEvent = event => {
+    if (trigger.disabled) { disabledDispatches++; return true; }
+    if (event.type === 'click') { open = true; trigger.attributes['aria-expanded'] = 'true'; }
+    return true;
+  };
+  const option = new Control('Pro', { 'role': 'menuitemradio', 'aria-checked': 'true' });
+  const menu = new Control('Medium High Pro', { 'data-testid': 'composer-intelligence-picker-content' });
+  menu.querySelectorAll = selector => selector === MENU_ITEM_SELECTOR ? [option] : [];
+  const doc = {
+    body: form,
+    querySelector: selector => selector === MODEL_BUTTON_SELECTOR ? trigger : null,
+    querySelectorAll: selector => selector === MENU_CONTAINER_SELECTOR ? (open ? [menu] : []) : [],
+    getElementById: name => name === 'effort-menu' && open ? menu : null,
+    dispatchEvent: () => { open = false; trigger.attributes['aria-expanded'] = 'false'; return true; },
+  };
+  const Event = class { constructor(type, values) { this.type = type; Object.assign(this, values); } };
+  const result = await vm.runInNewContext(buildThinkingTimeExpressionForTest('pro', 'GPT-6'), {
+    document: doc, HTMLElement: Element, Element, EventTarget: Element, window: {},
+    MouseEvent: Event, KeyboardEvent: Event, performance: { now: () => clock },
+    setTimeout: (callback, duration) => {
+      clock += duration;
+      if (clock >= readyAfter) trigger.disabled = false;
+      queueMicrotask(callback);
+    },
+  });
+  assert.equal(disabledDispatches, 0, 'disabled trigger must never receive the opening gesture');
+  if (Number.isFinite(readyAfter)) {
+    assert.equal(result.status, 'already-selected', 'the first selection must wait for actual readiness');
+  } else {
+    assert.equal(result.status, 'menu-not-found');
+    assert.equal(result.reason, 'effort-trigger-disabled');
+    assert.ok(clock <= 8000, 'permanently disabled trigger retains the existing deadline');
+  }
+}
+console.log('Oracle research selection, dispatch, tools-menu, upload evidence and effort-readiness checks passed.');

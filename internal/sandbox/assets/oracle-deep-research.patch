@@ -126,6 +126,24 @@ diff --git a/dist/src/browser/actions/deepResearch.js b/dist/src/browser/actions
 +      if (!plusBtn) return { status: 'plus-button-missing' };
 +      dispatchClickSequence(plusBtn);
 +    }
+diff --git a/dist/src/browser/actions/thinkingTime.js b/dist/src/browser/actions/thinkingTime.js
+--- a/dist/src/browser/actions/thinkingTime.js
++++ b/dist/src/browser/actions/thinkingTime.js
+@@ -1226,4 +1226,5 @@
+-    while (!composerEffortPill && performance.now() < effortOwnerDeadline) {
++    while ((!composerEffortPill || isOptionDisabled(composerEffortPill)) && performance.now() < effortOwnerDeadline) {
+       if (
+         modelBtn &&
++        !isOptionDisabled(modelBtn) &&
+         attemptedModelButton !== modelBtn &&
+@@ -1236,1 +1237,1 @@
+-      if (modelBtn && legacyEffortOwnerIsReady()) break;
++      if (!composerEffortPill && modelBtn && legacyEffortOwnerIsReady()) break;
+@@ -1244,1 +1245,4 @@
++    if (composerEffortPill && isOptionDisabled(composerEffortPill)) {
++      return failure('menu-not-found', { reason: 'effort-trigger-disabled' });
++    }
+     if (composerEffortPill) {
 diff --git a/dist/src/browser/actions/attachments.js b/dist/src/browser/actions/attachments.js
 --- a/dist/src/browser/actions/attachments.js
 +++ b/dist/src/browser/actions/attachments.js
