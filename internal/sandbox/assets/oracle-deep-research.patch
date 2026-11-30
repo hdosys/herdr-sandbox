@@ -63,6 +63,46 @@ diff --git a/dist/src/browser/actions/deepResearch.js b/dist/src/browser/actions
 +        throw new BrowserAutomationError("Deep Research is not selected in the active composer; prompt was not sent.", { stage: "submit-prompt", code: "deep-research-selection-lost" });
 +    }
 +}
++export async function withDeepResearchDispatch(Runtime, action) {
++    const installed = await Runtime.evaluate({
++        expression: `(() => {
++          if (window.__oracleDeepResearchDispatchGuard) return false;
++          const selected = () => ${buildDeepResearchSelectedExpression()};
++          if (!selected()) return false;
++          const events = ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup'];
++          const guard = { blocked: false };
++          const handle = event => {
++            if (event.type.startsWith('key') && event.key !== 'Enter') return;
++            let ready = false;
++            try { ready = selected(); } catch {}
++            if (!ready) {
++              guard.blocked = true;
++              event.preventDefault(); event.stopImmediatePropagation();
++            }
++          };
++          guard.cleanup = () => {
++            for (const event of events) window.removeEventListener(event, handle, true);
++            delete window.__oracleDeepResearchDispatchGuard;
++          };
++          window.__oracleDeepResearchDispatchGuard = guard;
++          for (const event of events) window.addEventListener(event, handle, true);
++          return true;
++        })()`, returnByValue: true,
++    });
++    if (installed.exceptionDetails || installed.result?.value !== true) {
++        throw new BrowserAutomationError("Deep Research dispatch guard could not be installed; prompt was not sent.", { stage: "submit-prompt", code: "deep-research-selection-lost" });
++    }
++    try {
++        const result = await action();
++        const blocked = await Runtime.evaluate({ expression: "window.__oracleDeepResearchDispatchGuard?.blocked", returnByValue: true });
++        if (blocked.exceptionDetails || blocked.result?.value !== false) {
++            throw new BrowserAutomationError("Deep Research selection was lost at input delivery; submission was blocked.", { stage: "submit-prompt", code: "deep-research-selection-lost" });
++        }
++        return result;
++    } finally {
++        await Runtime.evaluate({ expression: "window.__oracleDeepResearchDispatchGuard?.cleanup()", returnByValue: true });
++    }
++}
 diff --git a/dist/src/browser/providers/chatgptDomProvider.js b/dist/src/browser/providers/chatgptDomProvider.js
 --- a/dist/src/browser/providers/chatgptDomProvider.js
 +++ b/dist/src/browser/providers/chatgptDomProvider.js
@@ -83,13 +123,29 @@ diff --git a/dist/src/browser/actions/promptComposer.js b/dist/src/browser/actio
 +++ b/dist/src/browser/actions/promptComposer.js
 @@ -16,1 +16,2 @@
  import { activateWebSearch } from "./webSearch.js";
-+import { buildDeepResearchSelectedExpression, requireDeepResearchSelected } from "./deepResearch.js";
-@@ -284,3 +285,4 @@
++import { buildDeepResearchSelectedExpression, requireDeepResearchSelected, withDeepResearchDispatch } from "./deepResearch.js";
+@@ -284,11 +285,15 @@
 -    const clicked = await attemptSendButton(runtime, input, logger, deps?.attachmentNames, deps?.attachmentTimeoutMs, deps?.activateBeforeTrustedInput === false ? undefined : deps?.page, deps?.attachmentNavigationUrl);
-+    const clicked = await attemptSendButton(runtime, input, logger, deps?.attachmentNames, deps?.attachmentTimeoutMs, deps?.activateBeforeTrustedInput === false ? undefined : deps?.page, deps?.attachmentNavigationUrl, deps.deepResearch);
-     if (!clicked) {
-+        if (deps.deepResearch) await requireDeepResearchSelected(runtime);
-         await dispatchEnterKey(input);
+-    if (!clicked) {
+-        await dispatchEnterKey(input);
+-        logger("Submitted prompt via Enter key");
+-    }
+-    else {
+-        logger("Activated send button");
+-    }
++    const send = async () => {
++        const clicked = await attemptSendButton(runtime, input, logger, deps?.attachmentNames, deps?.attachmentTimeoutMs, deps?.activateBeforeTrustedInput === false ? undefined : deps?.page, deps?.attachmentNavigationUrl, deps.deepResearch);
++        if (!clicked) {
++            if (deps.deepResearch) await requireDeepResearchSelected(runtime);
++            await dispatchEnterKey(input);
++            logger("Submitted prompt via Enter key");
++        } else {
++            logger("Activated send button");
++        }
++    };
++    if (deps.deepResearch) await withDeepResearchDispatch(runtime, send);
++    else await send();
+     await deps.onPromptSubmitted?.();
 @@ -594,1 +596,1 @@
 -async function attemptSendButton(Runtime, Input, logger, attachmentNames, attachmentTimeoutMs, Page, attachmentNavigationUrl) {
 +async function attemptSendButton(Runtime, Input, logger, attachmentNames, attachmentTimeoutMs, Page, attachmentNavigationUrl, deepResearch = false) {

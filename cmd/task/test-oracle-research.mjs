@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 
 const moduleURL = pathToFileURL(path.join(process.argv[2], 'dist/src/browser/actions/deepResearch.js'));
-const { buildDeepResearchSelectedExpression, requireDeepResearchSelected } = await import(moduleURL);
+const { buildDeepResearchSelectedExpression, requireDeepResearchSelected, withDeepResearchDispatch } = await import(moduleURL);
 class Element {
   constructor({ hidden = false, menu = false, text = '' } = {}) {
     Object.assign(this, { hidden, menu, textContent: text });
@@ -24,7 +24,13 @@ let mentions = [];
 let pills = [];
 root.querySelectorAll = selector => selector.includes('app-mention-name') ? mentions : pills;
 const document = { querySelectorAll: () => [editor], body: {}, documentElement: {} };
-const context = { document, HTMLElement: Element, Element, window: { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) } };
+const listeners = new Map();
+const window = {
+  getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+  addEventListener: (name, listener) => listeners.set(name, listener),
+  removeEventListener: name => listeners.delete(name),
+};
+const context = { document, HTMLElement: Element, Element, window };
 const selected = () => vm.runInNewContext(buildDeepResearchSelectedExpression(), context);
 assert.equal(selected(), false, 'empty composer must not select research');
 pills = [new Element({ menu: true, text: 'Deep research Get a detailed report' })];
@@ -41,4 +47,20 @@ await assert.rejects(
   'selection lost after staging must block send',
 );
 await assert.rejects(requireDeepResearchSelected({ evaluate: async () => ({ exceptionDetails: {} }) }), /prompt was not sent/);
-console.log('Oracle selected-composer positives, inactive/hidden negatives and pre-send failure passed.');
+const runtime = { evaluate: async ({ expression }) => ({ result: { value: vm.runInNewContext(expression, context) } }) };
+for (const type of ['mousedown', 'click', 'keydown']) {
+  mentions = [new Element()];
+  let prevented = false;
+  await assert.rejects(withDeepResearchDispatch(runtime, async () => {
+    mentions = []; // Lose selection after the CDP probe but before input delivery.
+    listeners.get(type)({ type, key: 'Enter', preventDefault() { prevented = true; }, stopImmediatePropagation() {} });
+  }), /submission was blocked/);
+  assert.equal(prevented, true, `${type} must be prevented at delivery`);
+  assert.equal(listeners.size, 0, 'guard must be removed after failure');
+}
+mentions = [new Element()];
+await withDeepResearchDispatch(runtime, async () => {
+  listeners.get('click')({ type: 'click', preventDefault() { assert.fail('valid research blocked'); }, stopImmediatePropagation() {} });
+});
+assert.equal(listeners.size, 0);
+console.log('Oracle selection positives, inactive/hidden negatives, pre-send and event-delivery loss checks passed.');

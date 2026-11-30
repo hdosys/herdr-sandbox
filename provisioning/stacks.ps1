@@ -2926,7 +2926,7 @@ function Set-OracleResearchPatch {
     }
     if ($original -gt 0 -and $patched -gt 0) { throw 'Oracle patch inputs are mixed; refusing partial installation.' }
     if ($original -gt 0) {
-        $git = (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+        $git = (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
         Invoke-ProvisioningNative -Role 'Oracle patch input validation' -FilePath $git `
             -ArgumentList @('-C', $PackageRoot, 'apply', '--check', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
         Invoke-ProvisioningNative -Role 'Oracle research selection patch' -FilePath $git `
@@ -2948,7 +2948,8 @@ function Install-OracleStack {
     )
 
     Install-NodeRuntime -Version $NodeVersion
-    Invoke-ProvisioningStackStep -Name 'Oracle' -Requires @('Node.js') -InputValues @($Version) -Action {
+    Invoke-ProvisioningStackStep -Name 'Oracle' -Requires @('Node.js','Package Git.Git') `
+        -InputFiles @((Join-Path $PSScriptRoot 'oracle-patch.json'), (Join-Path $PSScriptRoot 'oracle-deep-research.patch')) -InputValues @($Version) -Action {
         $patchManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'oracle-patch.json')) | ConvertFrom-Json
         $Version = Get-ProvisioningToolVersion -Tool '@steipete/oracle' -Requested $Version
         if ($Version -and $Version -cne $patchManifest.version) { throw 'Oracle requires the exact version supported by the research patch manifest.' }

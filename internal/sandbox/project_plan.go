@@ -700,12 +700,17 @@ func validateGitPackageRequirement(workspaces []workspacePlan, userStacks []proj
 		return slices.Contains(stacks, stackGitSH), slices.Contains(stacks, stackHyperFrames)
 	}
 	requiresShell, requiresSkills := requires(userStacks)
+	requiresOracle := slices.Contains(userStacks, stackOracle)
 	for _, workspace := range workspaces {
+		requiresOracle = requiresOracle || slices.Contains(workspace.Stacks, stackOracle)
 		workspaceShell, workspaceSkills := requires(workspace.Stacks)
 		requiresShell = requiresShell || workspaceShell
 		requiresSkills = requiresSkills || workspaceSkills
 	}
 	if !packages.enabled(packageGit) {
+		if requiresOracle {
+			return errors.New("the selected Oracle stack requires Git to apply its reviewed research patch; restore Base package Git.Git by removing it from wingetPackages.remove")
+		}
 		if requiresShell {
 			return errors.New("the selected project requires Git for Windows sh.exe; restore Base package Git.Git by removing it from wingetPackages.remove")
 		}
