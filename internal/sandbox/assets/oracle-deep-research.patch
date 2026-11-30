@@ -70,14 +70,18 @@ diff --git a/dist/src/browser/actions/deepResearch.js b/dist/src/browser/actions
 +          const selected = () => ${buildDeepResearchSelectedExpression()};
 +          if (!selected()) return false;
 +          const events = ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup'];
-+          const guard = { blocked: false };
++          const guard = { blocked: false, dispatched: false };
 +          const handle = event => {
++            if (guard.dispatched) return;
 +            if (event.type.startsWith('key') && event.key !== 'Enter') return;
 +            let ready = false;
 +            try { ready = selected(); } catch {}
 +            if (!ready) {
 +              guard.blocked = true;
 +              event.preventDefault(); event.stopImmediatePropagation();
++            } else if (event.type === 'click' || event.type === 'keydown') {
++              // Sending may synchronously clear the composer before keyup.
++              guard.dispatched = true;
 +            }
 +          };
 +          guard.cleanup = () => {

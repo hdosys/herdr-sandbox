@@ -2949,7 +2949,9 @@ function Install-OracleStack {
 
     Install-NodeRuntime -Version $NodeVersion
     Invoke-ProvisioningStackStep -Name 'Oracle' -Requires @('Node.js','Package Git.Git') `
-        -InputFiles @((Join-Path $PSScriptRoot 'oracle-patch.json'), (Join-Path $PSScriptRoot 'oracle-deep-research.patch')) -InputValues @($Version) -Action {
+        -InputValues @($Version,
+            (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'oracle-patch.json') -Algorithm SHA256).Hash,
+            (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'oracle-deep-research.patch') -Algorithm SHA256).Hash) -Action {
         $patchManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'oracle-patch.json')) | ConvertFrom-Json
         $Version = Get-ProvisioningToolVersion -Tool '@steipete/oracle' -Requested $Version
         if ($Version -and $Version -cne $patchManifest.version) { throw 'Oracle requires the exact version supported by the research patch manifest.' }

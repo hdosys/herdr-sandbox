@@ -63,4 +63,13 @@ await withDeepResearchDispatch(runtime, async () => {
   listeners.get('click')({ type: 'click', preventDefault() { assert.fail('valid research blocked'); }, stopImmediatePropagation() {} });
 });
 assert.equal(listeners.size, 0);
+mentions = [new Element()];
+await withDeepResearchDispatch(runtime, async () => {
+  const event = { type: 'keydown', key: 'Enter', preventDefault() { assert.fail('successful send blocked'); }, stopImmediatePropagation() {} };
+  listeners.get('keydown')(event);
+  mentions = []; // Successful submission clears the composer synchronously.
+  listeners.get('keyup')({ ...event, type: 'keyup' });
+  listeners.get('click')({ ...event, type: 'click' });
+});
+assert.equal(listeners.size, 0);
 console.log('Oracle selection positives, inactive/hidden negatives, pre-send and event-delivery loss checks passed.');
