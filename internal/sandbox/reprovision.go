@@ -923,6 +923,8 @@ func buildReprovisionArchive(snapshot provisioningSnapshot) ([]byte, error) {
 		{filepath.Join(snapshot.Directory, stackProvisioningName), stackProvisioningName},
 		{filepath.Join(snapshot.Directory, userProvisioningName), userProvisioningName},
 		{snapshot.ProcessOwnerPath, provisioningProcessName},
+		{filepath.Join(snapshot.Directory, oracleResearchPatchName), oracleResearchPatchName},
+		{filepath.Join(snapshot.Directory, "oracle-patch.json"), "oracle-patch.json"},
 		{filepath.Join(snapshot.Directory, playwrightAccessName), playwrightAccessName},
 		{filepath.Join(snapshot.Directory, apifyAccessName), apifyAccessName},
 		{filepath.Join(snapshot.Directory, guestFinalizationName), guestFinalizationName},

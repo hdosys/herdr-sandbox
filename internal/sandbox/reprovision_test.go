@@ -65,6 +65,7 @@ func TestGuestProvisioningRetriesCorrectedProfileInWindowsPowerShell51(t *testin
 		baseProvisioningName: base, stackProvisioningName: productionBase,
 		userProvisioningName: []byte("# no user customization"), provisioningProcessName: provisioningProcessSource,
 		playwrightAccessName: playwrightAccessScript, apifyAccessName: apifyAccessScript,
+		oracleResearchPatchName: oracleResearchPatch, "oracle-patch.json": oraclePatchManifest,
 		guestFinalizationName: guestFinalizationScript, wingetPackagePlanFileName: []byte("{}"),
 		toolVersionPlanFileName: []byte("{}"), workspaceManifestName: []byte("{}"),
 	}
@@ -390,6 +391,8 @@ func TestBuildReprovisionArchiveContainsOnlyCurrentProvisioningSnapshot(t *testi
 		userProvisioningName:                 "user",
 		provisioningProcessName:              "process",
 		playwrightAccessName:                 string(playwrightAccessScript),
+		oracleResearchPatchName:              string(oracleResearchPatch),
+		"oracle-patch.json":                  string(oraclePatchManifest),
 		apifyAccessName:                      string(apifyAccessScript),
 		guestFinalizationName:                string(guestFinalizationScript),
 		wingetPackagePlanFileName:            "packages",

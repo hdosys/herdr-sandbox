@@ -437,7 +437,9 @@ func SetupWorkstation(ctx context.Context, options WorkstationOptions) (reportFi
 		return "", err
 	}
 	for name, contents := range map[string][]byte{
-		baseProvisioningName: baseData, stackProvisioningName: stackData,
+		oracleResearchPatchName: oracleResearchPatch,
+		"oracle-patch.json":     oraclePatchManifest,
+		baseProvisioningName:    baseData, stackProvisioningName: stackData,
 		playwrightAccessName: playwrightAccessScript, apifyAccessName: apifyAccessScript,
 		"profile.json": selectionData, "workstation.ps1": workstationScript,
 		"prepared-inputs.json":   preparedData,

@@ -115,6 +115,9 @@ func prepareWorkstationInputs(ctx context.Context, stage, destination string, pr
 		return "", "", err
 	}
 	processOwnerPath := filepath.Join(stage, provisioningProcessName)
+	if err := writeOracleResearchPatch(stage); err != nil {
+		return "", "", err
+	}
 	if err := os.WriteFile(processOwnerPath, provisioningProcessSource, 0o600); err != nil {
 		return "", "", err
 	}

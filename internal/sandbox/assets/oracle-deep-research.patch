@@ -1,0 +1,111 @@
+diff --git a/dist/src/browser/actions/deepResearch.js b/dist/src/browser/actions/deepResearch.js
+--- a/dist/src/browser/actions/deepResearch.js
++++ b/dist/src/browser/actions/deepResearch.js
+@@ -7,1 +7,2 @@
+ import { BrowserAutomationError } from "../../oracle/errors.js";
++import { buildActiveComposerRootExpression } from "./composerRoot.js";
+@@ -901,35 +902,42 @@
+ function buildFindDeepResearchPillExpression(functionName = "findDeepResearchPill") {
+     const pillLabels = JSON.stringify([DEEP_RESEARCH_PILL_LABEL, "深度研究"]);
+     return `const ${functionName} = () => {
+-      // Current ChatGPT inserts Deep research as an app mention chip in the composer editor.
+-      const mention = document.querySelector('[contenteditable="true"] [app-mention-name="deep-research"]');
+-      if (mention) return mention;
++      const root = ${buildActiveComposerRootExpression()};
++      if (!root) return null;
++      const inactive = '[role="menu"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="listbox"], [cmdk-item], [data-radix-popper-content-wrapper]';
++      const visible = node => {
++        if (!(node instanceof HTMLElement) || node.closest(inactive)) return false;
++        const rect = node.getBoundingClientRect();
++        const style = window.getComputedStyle(node);
++        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
++      };
++      const mention = Array.from(root.querySelectorAll('[contenteditable="true"] [app-mention-name="deep-research"]')).find(visible);
++      if (mention) return mention;
+       const labels = ${pillLabels}.map(label => label.toLowerCase());
+       const selectors = [
+         '.__composer-pill-composite',
+         '.__composer-pill',
+         '[class*="composer-pill"]',
+       ].join(',');
+-      const candidates = Array.from(document.querySelectorAll(selectors));
+-      const composerRoots = Array.from(document.querySelectorAll('[data-testid="composer"], form, [class*="composer"]'));
+-      for (const root of composerRoots) {
+-        candidates.push(...Array.from(root.querySelectorAll('button, [role="button"], [class*="pill"], [class*="composer-pill"]')));
+-      }
+-      const seen = new Set();
+-      for (const pill of candidates) {
+-        if (!(pill instanceof Element) || seen.has(pill)) continue;
+-        seen.add(pill);
+-        const rect = pill.getBoundingClientRect?.();
+-        if (!rect || rect.width <= 0 || rect.height <= 0) continue;
++      for (const pill of root.querySelectorAll(selectors)) {
++        if (!visible(pill)) continue;
+         const text = (pill.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+         const aria = (
+           pill.getAttribute('aria-label') ||
+           pill.querySelector('button')?.getAttribute('aria-label') ||
+           ''
+         ).toLowerCase();
+         if (labels.some(label => text.includes(label) || aria.includes(label))) {
+           return pill;
+         }
+       }
+       return null;
+     };`;
+ }
++export function buildDeepResearchSelectedExpression() {
++    return `(() => { ${buildFindDeepResearchPillExpression()} return Boolean(findDeepResearchPill()); })()`;
++}
++export async function requireDeepResearchSelected(Runtime) {
++    const result = await Runtime.evaluate({ expression: buildDeepResearchSelectedExpression(), returnByValue: true });
++    if (result.exceptionDetails || result.result?.value !== true) {
++        throw new BrowserAutomationError("Deep Research is not selected in the active composer; prompt was not sent.", { stage: "submit-prompt", code: "deep-research-selection-lost" });
++    }
++}
+diff --git a/dist/src/browser/providers/chatgptDomProvider.js b/dist/src/browser/providers/chatgptDomProvider.js
+--- a/dist/src/browser/providers/chatgptDomProvider.js
++++ b/dist/src/browser/providers/chatgptDomProvider.js
+@@ -31,1 +31,2 @@
+         webSearch: state.webSearch,
++        deepResearch: state.deepResearch,
+diff --git a/dist/src/browser/index.js b/dist/src/browser/index.js
+--- a/dist/src/browser/index.js
++++ b/dist/src/browser/index.js
+@@ -1168,1 +1168,2 @@
+                 webSearch: config.researchMode === "search",
++                deepResearch: config.researchMode === "deep",
+@@ -2411,1 +2412,2 @@
+                 webSearch: config.researchMode === "search",
++                deepResearch: config.researchMode === "deep",
+diff --git a/dist/src/browser/actions/promptComposer.js b/dist/src/browser/actions/promptComposer.js
+--- a/dist/src/browser/actions/promptComposer.js
++++ b/dist/src/browser/actions/promptComposer.js
+@@ -16,1 +16,2 @@
+ import { activateWebSearch } from "./webSearch.js";
++import { buildDeepResearchSelectedExpression, requireDeepResearchSelected } from "./deepResearch.js";
+@@ -284,3 +285,4 @@
+-    const clicked = await attemptSendButton(runtime, input, logger, deps?.attachmentNames, deps?.attachmentTimeoutMs, deps?.activateBeforeTrustedInput === false ? undefined : deps?.page, deps?.attachmentNavigationUrl);
++    const clicked = await attemptSendButton(runtime, input, logger, deps?.attachmentNames, deps?.attachmentTimeoutMs, deps?.activateBeforeTrustedInput === false ? undefined : deps?.page, deps?.attachmentNavigationUrl, deps.deepResearch);
+     if (!clicked) {
++        if (deps.deepResearch) await requireDeepResearchSelected(runtime);
+         await dispatchEnterKey(input);
+@@ -594,1 +596,1 @@
+-async function attemptSendButton(Runtime, Input, logger, attachmentNames, attachmentTimeoutMs, Page, attachmentNavigationUrl) {
++async function attemptSendButton(Runtime, Input, logger, attachmentNames, attachmentTimeoutMs, Page, attachmentNavigationUrl, deepResearch = false) {
+@@ -678,1 +680,2 @@
+-            if (await activateExactAttachmentSendButton(Runtime, Input, logger, attachmentNavigationUrl, attachmentNames)) {
++            if (deepResearch) await requireDeepResearchSelected(Runtime);
++            if (await activateExactAttachmentSendButton(Runtime, Input, logger, attachmentNavigationUrl, attachmentNames, deepResearch)) {
+@@ -691,1 +694,2 @@
++        if (deepResearch) await requireDeepResearchSelected(Runtime);
+         const { result } = await Runtime.evaluate({ expression: script, returnByValue: true });
+@@ -707,1 +711,2 @@
++            if (deepResearch) await requireDeepResearchSelected(Runtime);
+             await clickTrustedPoint(Runtime, Input, value.x, value.y);
+@@ -733,1 +738,1 @@
+-async function activateExactAttachmentSendButton(Runtime, Input, logger, attachmentNavigationUrl, attachmentNames = []) {
++async function activateExactAttachmentSendButton(Runtime, Input, logger, attachmentNavigationUrl, attachmentNames = [], deepResearch = false) {
+@@ -801,1 +806,1 @@
+-            attachmentsReady: ${buildAttachmentReadyExpression(attachmentNames)},
++            attachmentsReady: ${buildAttachmentReadyExpression(attachmentNames)} && ${deepResearch ? buildDeepResearchSelectedExpression() : "true"},

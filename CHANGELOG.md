@@ -27,6 +27,9 @@ represent failed tag attempts; this changelog does not recreate them.
 - The optional Oracle research stack provides Oracle CLI/MCP, regular Google
   Chrome with a separate manual-login profile, and Pandoc/Typst for Markdown and
   PDF reports. Existing Edge profiles remain untouched.
+- Oracle is pinned with an integrity-checked research-selection correction so an
+  inactive menu option cannot masquerade as selected Deep Research. Submission
+  stops if the research selection is lost before sending.
 - Tailscale joins an existing tailnet through one browser sign-in and reuses the
   protected Sandbox identity on later starts, without a manually created auth key
   or mandatory device tag.

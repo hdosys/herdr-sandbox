@@ -1,4 +1,4 @@
-# herdr-sandbox-stacks-contract: 32
+# herdr-sandbox-stacks-contract: 33
 
 function Get-StackWebResponseText {
     param(
@@ -2906,6 +2906,40 @@ function Install-PlaywrightBrowserAccess {
     Install-ProvisioningAccessShortcut -Name 'playwright-access' -DisplayName 'Playwright browser access'
 }
 
+function Set-OracleResearchPatch {
+    param(
+        [Parameter(Mandatory = $true)][string]$PackageRoot,
+        [Parameter(Mandatory = $true)][object]$Manifest,
+        [Parameter(Mandatory = $true)][string]$PatchPath,
+        [Parameter(Mandatory = $true)][string]$Node
+    )
+    $original = 0
+    $patched = 0
+    foreach ($entry in $Manifest.files.PSObject.Properties) {
+        $path = Join-Path $PackageRoot $entry.Name
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Oracle patch target is unsafe: $path" }
+        $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        if ($hash -ceq $entry.Value.original) { $original++ }
+        elseif ($hash -ceq $entry.Value.patched) { $patched++ }
+        else { throw "Oracle patch input integrity differs: $($entry.Name)" }
+    }
+    if ($original -gt 0 -and $patched -gt 0) { throw 'Oracle patch inputs are mixed; refusing partial installation.' }
+    if ($original -gt 0) {
+        $git = (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+        Invoke-ProvisioningNative -Role 'Oracle patch input validation' -FilePath $git `
+            -ArgumentList @('-C', $PackageRoot, 'apply', '--check', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
+        Invoke-ProvisioningNative -Role 'Oracle research selection patch' -FilePath $git `
+            -ArgumentList @('-C', $PackageRoot, 'apply', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
+    }
+    foreach ($entry in $Manifest.files.PSObject.Properties) {
+        $path = Join-Path $PackageRoot $entry.Name
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -cne $entry.Value.patched) { throw "Oracle patch output integrity differs: $($entry.Name)" }
+        Invoke-ProvisioningNative -Role 'Oracle patched module syntax' -FilePath $Node -ArgumentList @('--check', $path) | Out-Null
+    }
+    Write-Output 'Oracle research selection patch verified.'
+}
+
 function Install-OracleStack {
     [CmdletBinding()]
     param(
@@ -2915,7 +2949,10 @@ function Install-OracleStack {
 
     Install-NodeRuntime -Version $NodeVersion
     Invoke-ProvisioningStackStep -Name 'Oracle' -Requires @('Node.js') -InputValues @($Version) -Action {
+        $patchManifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'oracle-patch.json')) | ConvertFrom-Json
         $Version = Get-ProvisioningToolVersion -Tool '@steipete/oracle' -Requested $Version
+        if ($Version -and $Version -cne $patchManifest.version) { throw 'Oracle requires the exact version supported by the research patch manifest.' }
+        $Version = [string]$patchManifest.version
         $nodeTools = Get-StackNodeTools
         $toolsRoot = Get-ProvisioningPath 'tools'
         $toolRoot = Join-Path $toolsRoot 'oracle'
@@ -2927,23 +2964,20 @@ function Install-OracleStack {
                 throw "Oracle tools directory is unsafe: $directory"
             }
         }
-        if ([string]::IsNullOrWhiteSpace($Version)) {
-            $versionJSON = (Invoke-ProvisioningNative -Role 'Oracle stable version resolution' -FilePath $nodeTools.Node `
-                -SeparateErrorOutput `
-                -ArgumentList @($nodeTools.NpmCLI, 'view', '@steipete/oracle@latest', 'version', '--json')) -join "`n"
-            $resolved = $versionJSON | ConvertFrom-Json
-            if ($resolved -isnot [string] -or $resolved -notmatch '^\d+\.\d+\.\d+$') { throw 'Oracle registry did not return a stable version.' }
-            $Version = Get-ProvisioningToolVersion -Tool '@steipete/oracle' -Requested $resolved
-        }
+        $integrityJSON = (Invoke-ProvisioningNative -Role 'Oracle pinned registry integrity' -FilePath $nodeTools.Node `
+            -SeparateErrorOutput -ArgumentList @($nodeTools.NpmCLI, 'view', "@steipete/oracle@$Version", 'dist.integrity', '--json', '--registry=https://registry.npmjs.org')) -join "`n"
+        if (($integrityJSON | ConvertFrom-Json) -cne $patchManifest.integrity) { throw 'Oracle registry integrity differs from the reviewed pinned package.' }
         Invoke-ProvisioningNative -Role 'Oracle package installation' -FilePath $nodeTools.Node -ArgumentList @(
             $nodeTools.NpmCLI, 'install', '--global', '--prefix', $toolRoot, '--cache', $npmCache,
-            '--ignore-scripts', '--engine-strict', '--no-audit', '--no-fund', '--package-lock=false', "@steipete/oracle@$Version"
+            '--ignore-scripts', '--engine-strict', '--no-audit', '--no-fund', '--package-lock=false', '--registry=https://registry.npmjs.org', "@steipete/oracle@$Version"
         ) | Out-Null
         $packageRoot = Join-Path $toolRoot 'node_modules\@steipete\oracle'
         $packagePath = Join-Path $packageRoot 'package.json'
         $package = [IO.File]::ReadAllText($packagePath) | ConvertFrom-Json
         if ($package.name -cne '@steipete/oracle') { throw 'Oracle package identity is invalid.' }
-        if ($package.version -cne $Version) { Write-Warning 'Oracle installed package version differs; checking capabilities.' }
+        if ($package.version -cne $Version) { throw 'Oracle patch requires the exact reviewed package version.' }
+        Set-OracleResearchPatch -PackageRoot $packageRoot -Manifest $patchManifest `
+            -PatchPath (Join-Path $PSScriptRoot 'oracle-deep-research.patch') -Node $nodeTools.Node
         foreach ($commandName in @('oracle', 'oracle-mcp')) {
             $shim = Join-Path $toolRoot ($commandName + '.cmd')
             $entry = Join-Path $packageRoot ('dist\bin\' + $commandName + $(if ($commandName -ceq 'oracle') { '-cli' } else { '' }) + '.js')

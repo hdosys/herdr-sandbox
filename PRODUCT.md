@@ -578,10 +578,16 @@ Herdr Sandbox is pre-1.0 and makes no backward-compatibility promise.
 ### Oracle research tools
 
 - `sandbox init --stack oracle` selects `Install-OracleStack`. The same
-  function can be selected in `user.ps1`. It reuses Node, installs current stable
-  `@steipete/oracle` with `oracle` and `oracle-mcp`, and installs regular official
+  function can be selected in `user.ps1`. It reuses Node, installs the exact
+  `@steipete/oracle` version owned by `oracle-patch.json` with `oracle` and `oracle-mcp`, and installs regular official
   stable Google Chrome, Pandoc and Typst
   through the existing verified package adapters.
+- Oracle is explicitly pinned while the local Deep Research selection correction
+  is required. Provisioning verifies the official npm integrity and exact patch
+  input/output hashes. Unknown or mixed module contents fail closed. The patch
+  rejects inactive menu entries as selected research and rechecks research before
+  sending, including the attachment dispatch boundary. Updates require a reviewed
+  manifest/patch and real research acceptance, not an automatic latest-version install.
 - Oracle uses regular Google Chrome with the dedicated guest-local
   `~/.oracle/browser-profile-chrome` manual-login profile, separate from daily Edge
   and Playwright extension access. There is no Edge fallback or Chrome-for-Testing

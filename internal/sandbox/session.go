@@ -709,6 +709,9 @@ func prepareProvisioningSnapshot(ctx context.Context, inspectionDirectory, snaps
 		return provisioningSnapshot{}, err
 	}
 	processOwnerPath := filepath.Join(snapshotDirectory, provisioningProcessName)
+	if err := writeOracleResearchPatch(snapshotDirectory); err != nil {
+		return provisioningSnapshot{}, err
+	}
 	if err := os.WriteFile(processOwnerPath, provisioningProcessSource, 0o600); err != nil {
 		return provisioningSnapshot{}, fmt.Errorf("write provisioning process snapshot: %w", err)
 	}
