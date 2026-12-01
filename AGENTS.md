@@ -165,7 +165,10 @@ in the global OpenCode configuration, not this repository.
 Use repository-owned tasks and the smallest ladder covering the change:
 
 For provisioning changes, the agent must run the affected real production path
-inside the already running Windows Sandbox before claiming acceptance. Use
+inside the already running Windows Sandbox before claiming acceptance. This
+includes embedded patches, downloaded-input interpretation, package selection,
+snapshot assembly, and process invocation, not only edits to `provisioning/`.
+Identify the affected production path before editing and use
 `go run ./cmd/task native-current-sandbox --stack NAME` with an existing init
 selection, or the full task below for shared Base/orchestration changes.
 This is part of the authorized fix, not an optional user-operated follow-up. The
@@ -174,6 +177,24 @@ SSH connection may launch the command there, but neither host mocks nor a host
 provisioner substitute for guest evidence. Preserve the ready guest and its SSH
 and Herdr processes. Never start a nested or replacement Sandbox to satisfy this
 gate. If no guest is accessible, report native acceptance as blocked, not passed.
+
+Run the gate against the final production-relevant source revision. Verify that
+the guest checkout contains that revision and no different production changes;
+an installed older payload or a passing earlier revision does not certify the
+candidate. A later relevant edit invalidates only the affected evidence and
+requires that path to run again. Build, parser, unit-test and patch-application
+success alone never establish provisioning acceptance. Do not hand required
+native verification back to the user as the next action.
+
+When responding to an incomplete real setup, inspect its existing status first.
+After the affected guest-local check, use the existing bounded
+`sandbox up --no-attach --timeout DURATION` recovery on the host to verify the
+actual selected setup, without closing the guest. Report these as distinct
+results: the stack gate executes production code without completed-step reuse;
+`up` validates the selected retained setup while preserving unchanged completed
+steps. Neither proves a fresh installation on an empty guest. State the tested
+source revision, command, outcome and any untested boundary in the final result.
+Do not claim the original cause was fixed merely because a repeat run passed.
 
 Keep targeted checks generic: reuse the initializer's stack selection, production
 plans, libraries and capability checks. Do not add per-stack flags, a second
