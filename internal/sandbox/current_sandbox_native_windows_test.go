@@ -217,15 +217,14 @@ func TestCurrentSandboxProvisioning(t *testing.T) {
 	restartID := time.Now().UTC().Format("20060102-150405") + "-00000000"
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Minute)
 	defer cancel()
+	verificationScript, err := filepath.Abs(filepath.Join("..", "..", "cmd", "task", "assets", "current-sandbox-development.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	command := hiddenCommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
 		"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
-		"-File", filepath.Join(snapshot.Directory, baseProvisioningName),
-		"-Phase", "Development",
-		"-ProjectProvisioningDirectory", snapshot.ProjectScriptsDirectory,
-		"-WorkspacesDirectory", workspacesRoot,
-		"-PackagePlanPath", snapshot.PackagePlanPath,
-		"-UserProvisioningPath", filepath.Join(snapshot.Directory, userProvisioningName),
-		"-ProcessOwnerPath", snapshot.ProcessOwnerPath)
+		"-File", verificationScript, "-SnapshotDirectory", snapshot.Directory,
+		"-WorkspacesDirectory", workspacesRoot)
 	command.Dir = core
 	command.Env = currentSandboxProvisioningEnvironment(status, restartID)
 	command.Stdout = os.Stdout

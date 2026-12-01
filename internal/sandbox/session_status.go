@@ -45,6 +45,16 @@ func enrichSessionStatus(dataDirectory string, active activeSession, status *Ses
 			}
 		}
 	}
+	if failure, found, err := readSessionOperationFile(runDirectory, lastFailureFileName); err != nil {
+		status.Warnings = append(status.Warnings, "Previous failure diagnostics unavailable: "+err.Error())
+	} else if found {
+		if failure.RunID != active.RunID || failure.State == operationStateRunning || failure.State == operationStateSucceeded {
+			status.Warnings = append(status.Warnings, "Previous failure diagnostics do not identify a failed attempt for the active run.")
+		} else {
+			status.LastFailure = &failure
+			status.LastFailurePath = filepath.Join(runDirectory, lastFailureFileName)
+		}
+	}
 	if workspaces, err := readSessionWorkspaces(runDirectory); err != nil {
 		status.Warnings = append(status.Warnings, "Workspace diagnostics unavailable: "+err.Error())
 	} else {
@@ -242,7 +252,6 @@ func inspectSessionDuringOperation(ctx context.Context, dataDirectory string, lo
 		return SessionStatus{}, errors.New("retained operation changed terminal state during status inspection; retry `sandbox status`")
 	}
 	status.Operation = &operationAfter
-	status.Warnings = append(status.Warnings, "Stale-state cleanup was deferred while retained reprovisioning is active.")
 	status.NextAction = sessionNextAction(status)
 	return status, nil
 }

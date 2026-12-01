@@ -36,7 +36,7 @@ Tasks:
   test-integration [args...]  run all Go external-boundary tests
   build            build intermediate CLI output at build/bin/%s
   provisioning-preflight  validate current guest inputs before an expensive native or installed-candidate gate
-  native-current-sandbox [--stack NAME]  verify real provisioning inside this Sandbox; optionally select one existing init stack
+  native-current-sandbox [--stack NAME]  verify the current candidate in this Sandbox; --stack selects a narrower source-only check
   package-current-sandbox VERSION  exercise the existing local candidate through install, repair, upgrade, provisioning, and uninstall
   native-all-stacks build and test all built-in stacks in one real Windows Sandbox
   native-installer-sandbox test the exact workstation installer in a fresh Sandbox from the host
@@ -124,7 +124,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if len(args) != 1 {
 			return errors.New("usage: go run ./cmd/task native-current-sandbox [--stack NAME]")
 		}
-		return nativeCurrentSandbox(ctx, stdout, stderr, "")
+		return nativeCurrentSandbox(ctx, stdout, stderr)
 	case "package-current-sandbox":
 		if len(args) != 2 {
 			return errors.New("package-current-sandbox requires one v0.0.RELEASE_ID version")

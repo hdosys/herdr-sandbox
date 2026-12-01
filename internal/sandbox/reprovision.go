@@ -47,7 +47,14 @@ type developmentProvisioningError struct {
 }
 
 func (err *developmentProvisioningError) Error() string {
-	return fmt.Sprintf("development setup incomplete (failed steps: %d)", len(err.failures))
+	details := make([]string, 0, len(err.failures)+len(err.optional))
+	for _, failure := range err.failures {
+		details = append(details, sanitizeTerminalText(failure, 4096))
+	}
+	for _, failure := range err.optional {
+		details = append(details, "optional: "+sanitizeTerminalText(failure, 4096))
+	}
+	return fmt.Sprintf("development setup incomplete (failed steps: %d): %s", len(err.failures), strings.Join(details, "; "))
 }
 
 func writeDevelopmentIncompleteGuidance(output io.Writer, retry string) {

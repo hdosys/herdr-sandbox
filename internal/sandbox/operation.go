@@ -16,9 +16,10 @@ import (
 
 const (
 	operationFileName          = "operation.json"
+	lastFailureFileName        = "last-failure.json"
 	operationSchemaVersion     = 1
-	maximumOperationFileBytes  = 8 * 1024
-	maximumOperationMessageLen = 512
+	maximumOperationFileBytes  = 128 * 1024
+	maximumOperationMessageLen = 16 * 1024
 
 	operationKindReprovision = "reprovision"
 	operationKindSetup       = "setup"
@@ -98,6 +99,13 @@ func finishSessionOperation(runDirectory string, operation SessionOperation, sta
 	operation.Message = sanitizeOperationMessage(message)
 	operation.UpdatedAtUTC = nextOperationTimestamp(operation.UpdatedAtUTC)
 	operation.CompletedAtUTC = operation.UpdatedAtUTC
+	// Retain the last unsuccessful attempt before publishing the latest outcome.
+	// A retry or subsequent success must not erase the diagnostic evidence.
+	if state != operationStateSucceeded {
+		if err := writeSessionOperationFile(runDirectory, lastFailureFileName, operation); err != nil {
+			return SessionOperation{}, fmt.Errorf("preserve failed operation: %w", err)
+		}
+	}
 	if err := writeSessionOperation(runDirectory, operation); err != nil {
 		return SessionOperation{}, fmt.Errorf("finish %s operation: %w", operation.Kind, err)
 	}
@@ -120,6 +128,10 @@ func operationFailureState(ctx context.Context, operationErr error) string {
 }
 
 func writeSessionOperation(runDirectory string, operation SessionOperation) error {
+	return writeSessionOperationFile(runDirectory, operationFileName, operation)
+}
+
+func writeSessionOperationFile(runDirectory, name string, operation SessionOperation) error {
 	if !filepath.IsAbs(runDirectory) {
 		return fmt.Errorf("operation run directory is not absolute: %q", runDirectory)
 	}
@@ -142,11 +154,11 @@ func writeSessionOperation(runDirectory string, operation SessionOperation) erro
 	if len(data) > maximumOperationFileBytes {
 		return fmt.Errorf("encoded operation exceeds %d bytes", maximumOperationFileBytes)
 	}
-	path := filepath.Join(runDirectory, operationFileName)
+	path := filepath.Join(runDirectory, name)
 	if err := writeFileAtomically(path, data, 0o600); err != nil {
 		return fmt.Errorf("publish operation: %w", err)
 	}
-	verified, found, err := readSessionOperation(runDirectory)
+	verified, found, err := readSessionOperationFile(runDirectory, name)
 	if err != nil {
 		return fmt.Errorf("read back operation: %w", err)
 	}
@@ -157,6 +169,10 @@ func writeSessionOperation(runDirectory string, operation SessionOperation) erro
 }
 
 func readSessionOperation(runDirectory string) (SessionOperation, bool, error) {
+	return readSessionOperationFile(runDirectory, operationFileName)
+}
+
+func readSessionOperationFile(runDirectory, name string) (SessionOperation, bool, error) {
 	var operation SessionOperation
 	if !filepath.IsAbs(runDirectory) {
 		return operation, false, fmt.Errorf("operation run directory is not absolute: %q", runDirectory)
@@ -165,7 +181,7 @@ func readSessionOperation(runDirectory string) (SessionOperation, bool, error) {
 	if err := rejectMappedPathReparsePoints(runDirectory); err != nil {
 		return operation, false, fmt.Errorf("operation run directory is unsafe: %w", err)
 	}
-	path := filepath.Join(runDirectory, operationFileName)
+	path := filepath.Join(runDirectory, name)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return operation, false, nil
@@ -263,7 +279,11 @@ func (operation SessionOperation) validate() error {
 }
 
 func sanitizeOperationMessage(message string) string {
-	message = sanitizeTerminalText(message, maximumOperationMessageLen)
+	message = sanitizeTerminalText(message, len(message))
+	if len(message) > maximumOperationMessageLen {
+		const suffix = " [diagnostic truncated]"
+		message = sanitizeTerminalText(message, maximumOperationMessageLen-len(suffix)) + suffix
+	}
 	if message == "" {
 		return "Operation state changed."
 	}

@@ -854,6 +854,11 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - Windows Sandbox `.wsb`, Core Audio COM and Windows service state, PowerShell 5.1, WinGet, Tailscale identity/network behavior, Windows Firewall, Android Command-line Tools/Platform Tools and wireless ADB, current .NET SDK installers and CLI, CMake, Vulkan SDK, WebView2, the Herdr Windows build, Windows OpenSSH, host OpenSSH behavior, and NSIS are unsafe external contracts.
 - Exact commands and output parsing require current official documentation or installed/versioned-source inspection.
 - External command failures preserve the command role, exit status, bounded UTF-8 head and tail, and status path needed for diagnosis.
+- The host operation owner retains component causes in the terminal message and
+  atomically saves one last unsuccessful operation using the same validated schema
+  as the latest operation. Status exposes both without treating historical failure
+  as current readiness. This is a bounded diagnostic record, not another lifecycle
+  authority or an unbounded attempt log.
 - During development provisioning, each native role updates the existing progress status and appends a bounded schema-versioned duration record to the private per-run status directory so cache-hit performance and failures remain measurable.
 - Guest-derived display fields reject nonprinting terminal controls, while host-persisted error summaries replace them before publication.
 - Secrets and private keys are never printed.
@@ -900,6 +905,18 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 
 - `go run ./cmd/task native-current-sandbox` executes only inside the running Windows Sandbox. It checks the actual SSH/Herdr processes rather than requiring an inherited `HERDR_ENV`, so a guest terminal or verified SSH command can invoke the same task without a host orchestrator or a new Sandbox.
 - Without arguments it prepares real provisioning plans and snapshots, runs Base plus the initializer's canonical `all` selection and the checkout-specific Handy/Herdr fixtures in place, and uses their real package, compiler, browser, and read-back boundaries. No second generic-stack inventory owns coverage.
+- The full task requires the canonical installer and provenance sidecar plus clean
+  source matching that candidate. It checks the source and installer digest before
+  and after execution and emits the source OID, tested installer SHA-256, result
+  and current-guest boundaries. The Development runner collects both required and
+  optional failures from production Base and rejects either, without changing
+  production's permitted optional degradation. It loads no completion checkpoints.
+  `AGENTS.md` owns mandatory asynchronous candidate verification and result routing.
+  This proves in-place provisioning of the candidate's source, not a clean-machine
+  installation, installer lifecycle, authenticated application workflow or physical
+  device behavior. Optional model integration requires the existing explicit
+  `HERDR_SANDBOX_CURRENT_NATIVE_MODELS=C:\Models` input and a prepared model root;
+  absence of that input does not establish TTS acceptance.
 - `--stack NAME` reuses `InitializeProject` selection and the same snapshot planner. The guest-local `current-sandbox-stack.ps1` loads Base's existing Library phase and the stack library, verifies the common WinGet/VC runtime/Git prerequisites, then invokes the generated project through the production step executor. It reruns real metadata, installation and capability checks without resuming completed profile markers. Unknown selections fail before provisioning. Only the existing Handy/Herdr compositions need project-shaped fixture files.
 - The focused path uses isolated temporary project/config/status inputs and requires no unrelated Visual Studio layout or audio smoke. It does not apply desktop, shell, Git workspace, authentication, or host configuration. Its checks prove stack provisioning, not every optional downstream application workflow or a clean-machine install. Guest tools remain installed; task-owned inputs are removed after the terminal run. The full gate retains Base and audio coverage for changes to those responsibilities.
 - Its task-owned audio leg starts server ID 0 and an isolated REAPER Dummy Audio configuration in the active interactive session, handles only REAPER's exact no-device prompt and enabled `Still Evaluating` action, inserts the VST3 client, requires one server worker plus matching established loopback streams, and removes its processes, tasks, and temporary state.

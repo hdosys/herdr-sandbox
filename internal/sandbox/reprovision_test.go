@@ -26,7 +26,7 @@ func TestDevelopmentIncompleteGuidanceKeepsUsabilityAndFailureDistinct(t *testin
 		}
 	}
 	failure := &developmentProvisioningError{failures: []string{"project audio: REAPER failed"}}
-	for _, want := range []string{"development setup incomplete", "failed steps: 1"} {
+	for _, want := range []string{"development setup incomplete", "failed steps: 1", "project audio: REAPER failed"} {
 		if !strings.Contains(failure.Error(), want) {
 			t.Fatalf("error hides incomplete development: %q", failure.Error())
 		}

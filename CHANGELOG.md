@@ -9,6 +9,12 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Changed
 
+- Provisioning errors show the failed components and their causes. Status retains
+  the last unsuccessful attempt across retries and later success, with its phase,
+  timestamp and diagnostic file, without confusing it with the current result.
+- Full in-place provisioning verification binds its result to the current installer
+  and source revision and rejects unavailable optional features in the selected
+  test scope instead of reporting complete acceptance.
 - The primary CLI is now `up`, `refresh`, `remote`, `status`, and `down`.
   First startup guides project and tool selection; opening an initialized guest
   does not retry a failed later update. Explicit `refresh` reuses unchanged steps.

@@ -55,6 +55,8 @@ type SessionStatus struct {
 	RemoteAccess          *RemoteAccess
 	Workspaces            []SessionWorkspace
 	Operation             *SessionOperation
+	LastFailure           *SessionOperation
+	LastFailurePath       string
 	DiagnosticsPath       string
 	Timings               []SessionTiming
 	Warnings              []string

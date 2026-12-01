@@ -113,3 +113,42 @@ func TestValidateCurrentSandboxReleaseCapacityRejectsInsufficientSpace(t *testin
 		t.Fatalf("insufficient release capacity error = %v", err)
 	}
 }
+
+func TestCurrentSandboxDevelopmentRejectsOptionalDegradation(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows PowerShell 5.1 acceptance runner")
+	}
+	root := t.TempDir()
+	// The boundary fixture only returns component outcomes. The real acceptance
+	// script must reject either failure list rather than trusting process exit 0.
+	base := `param($Phase, $ProjectProvisioningDirectory, $WorkspacesDirectory, $PackagePlanPath, $UserProvisioningPath, $ProcessOwnerPath, $DevelopmentFailures, $OptionalFailures)
+if ($env:ACCEPTANCE_FIXTURE_RESULT -eq 'optional') { $OptionalFailures.Add('TTS runtime unavailable') }
+if ($env:ACCEPTANCE_FIXTURE_RESULT -eq 'required') { $DevelopmentFailures.Add('Compiler probe failed') }
+Write-Output 'Independent work completed'
+`
+	if err := os.WriteFile(filepath.Join(root, "base.ps1"), []byte(base), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs(filepath.Join("assets", "current-sandbox-development.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("USERNAME", "WDAGUtilityAccount")
+	for _, result := range []string{"success", "required", "optional"} {
+		t.Run(result, func(t *testing.T) {
+			t.Setenv("ACCEPTANCE_FIXTURE_RESULT", result)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			command := hiddenCommandContext(ctx, filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+				"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", script, "-SnapshotDirectory", root, "-WorkspacesDirectory", root)
+			output, err := command.CombinedOutput()
+			if result == "success" {
+				if err != nil || !strings.Contains(string(output), "passed without optional failures") {
+					t.Fatalf("successful provisioning: %v: %s", err, output)
+				}
+			} else if err == nil || !strings.Contains(string(output), "Development verification incomplete") || !strings.Contains(string(output), map[string]string{"required": "Compiler probe failed", "optional": "TTS runtime unavailable"}[result]) {
+				t.Fatalf("%s failure was not diagnosed: %v: %s", result, err, output)
+			}
+		})
+	}
+}

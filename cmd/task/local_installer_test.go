@@ -45,6 +45,17 @@ func TestLocalInstallerEvidenceBindsSnapshotIdentityAndPayload(t *testing.T) {
 		}
 	}
 	writeEvidence(evidence)
+	t.Chdir(root)
+	if err := verifyCurrentSandboxCandidate(evidence); err != nil {
+		t.Fatalf("current-Sandbox candidate binding: %v", err)
+	}
+	changed := evidence
+	changed.Identity.Freshness = "2026.11.02.1201Z"
+	writeEvidence(changed)
+	if err := verifyCurrentSandboxCandidate(evidence); err == nil {
+		t.Fatal("changed provenance accepted during current-Sandbox verification")
+	}
+	writeEvidence(evidence)
 	actual, err := readLocalInstallerEvidence(root, version)
 	if err != nil || actual.Identity != identity {
 		t.Fatalf("read original candidate identity: %#v, %v", actual.Identity, err)
@@ -55,6 +66,9 @@ func TestLocalInstallerEvidenceBindsSnapshotIdentityAndPayload(t *testing.T) {
 	}
 	if err := os.WriteFile(paths.Installer, []byte("replacement"), 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if err := verifyCurrentSandboxCandidate(evidence); err == nil {
+		t.Fatal("replaced installer accepted during current-Sandbox verification")
 	}
 	if data, err := os.ReadFile(snapshot); err != nil || string(data) != "candidate" {
 		t.Fatalf("replacement changed the acceptance snapshot: %q, %v", data, err)

@@ -1107,7 +1107,10 @@ go run ./cmd/task native-all-stacks
   Java, Android, and Visual Studio inputs in the active Sandbox before a slower
   native or installed-candidate run. It does not install or update tools.
 - Run `native-current-sandbox` **from the repository inside the running Sandbox**,
-  not on the host. Without arguments it replays Base and the canonical `all`
+  not on the host, with clean source and the matching canonical installer plus
+  JSON sidecar from `package`. Its result identifies that installer's SHA-256 and
+  source revision; changed inputs invalidate acceptance. Without arguments it
+  replays Base and the canonical `all`
   stack selection plus the project-specific compositions, then checks the
   REAPER-to-AudioGridder connection. Add `--stack NAME` to check one existing
   `sandbox init` selection using the real package installers and capability
@@ -1115,7 +1118,14 @@ go run ./cmd/task native-all-stacks
   preserve the running Sandbox, SSH and Herdr processes. The focused path needs
   the existing guest, network/package access and at least 4 GiB free; run one
   provisioning check at a time. It retains installed tools and removes temporary
-  test inputs. It does not replace a final fresh-Sandbox check of first setup.
+  test inputs. `--stack all` is narrower than the no-argument full gate, because
+  it omits Base, the extra project compositions and the audio connection smoke.
+  Production checks rerun without completion checkpoints, but can reuse verified
+  installed tools and caches. This is not a clean-install or every-feature claim:
+  authenticated workflows, physical devices, interactive attach and installer
+  lifecycle remain separate. Optional model checks require the existing
+  `HERDR_SANDBOX_CURRENT_NATIVE_MODELS=C:\Models` input and prepared models.
+  It does not replace a final fresh-Sandbox check of first setup.
 - `package-current-sandbox` covers fresh install, same-version repair, a
   current-layout immediate-predecessor upgrade, installed-payload provisioning,
   configuration and development-environment preservation, and quiet uninstall

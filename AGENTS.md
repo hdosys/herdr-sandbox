@@ -186,6 +186,31 @@ requires that path to run again. Build, parser, unit-test and patch-application
 success alone never establish provisioning acceptance. Do not hand required
 native verification back to the user as the next action.
 
+Every newly delivered canonical Sandbox installer requires full current-guest
+provisioning acceptance, including ordinary application changes, not just edits
+to provisioning scripts. Report the installer immediately as a candidate, then
+start `go run ./cmd/task native-current-sandbox` without `--stack` in an independent
+Herdr OpenCode session using the existing asynchronous-result contract. The user
+need not wait for this long check before receiving a response. Acceptance remains
+pending until that session returns the terminal result for the exact installer
+SHA-256 and source revision and the builder reconciles it. A focused stack check,
+build, successful retry, retained completion marker or older passing candidate
+does not replace this full gate. No deferred/nightly queue substitutes for starting
+the authorized check. Missing access or a conflicting provisioning run is an
+explicit blocker, never a pass or an unstarted promise of background work.
+
+Use a clean frozen checkout with the matching canonical installer and sidecar.
+The full task validates their source and digest before and after execution and
+reports revision-bound acceptance. Only one provisioning check may mutate the
+current guest at a time; worktrees do not isolate installed tools or machine state.
+The assigned session preserves SSH, Herdr and the ready guest, diagnoses and fixes
+demonstrated in-scope failures through the normal delivery path, and returns one
+terminal result to the requesting session. Relevant fixes require a replacement
+installer and affected acceptance on its source. A later successful attempt alone
+does not establish the original failure's cause. Keep failure evidence and state
+any still-unknown cause explicitly. Fresh-empty-guest reproduction and installed
+installer lifecycle checks remain separate explicitly authorized boundaries.
+
 When responding to an incomplete real setup, inspect its existing status first.
 After the affected guest-local check, use the existing bounded
 `sandbox up --no-attach --timeout DURATION` recovery on the host to verify the
@@ -211,7 +236,8 @@ in the fast gate when they can run without installation or network access.
 4. `go run ./cmd/task provisioning-preflight` for the bounded current-guest inputs
    and production parsers that can fail before expensive provisioning.
 5. `go run ./cmd/task native-current-sandbox [--stack NAME]` for in-place real
-   provisioning. A selected stack runs its production dependencies and capability
+   provisioning. Without selection it requires the current canonical installer,
+   matching clean source and sidecar. A selected stack runs its production dependencies and capability
    checks without desktop/shell reconfiguration. Without selection, run Base/package/
    all-stack acceptance plus a task-owned REAPER-to-AudioGridder connection inside
    the active development Sandbox. It must never run bootstrap, reprovision SSH or
@@ -236,11 +262,12 @@ their real script scopes and atomic state publication are normal iteration gates
 not deferred external-integration coverage. `go run ./cmd/task test-integration` and
 `go run ./cmd/task verify-integration` own external PowerShell/Git execution and
 the full nightly or explicitly requested assurance matrix. The full
-`native-current-sandbox` and `package-current-sandbox` gates remain explicit, not
-automatic additions to an ordinary build. The affected guest-local provisioning
-check above is required after the first artifact for provisioning changes. Do not
-make unrelated stacks or a complete reinstall its prerequisites. Unit tests do
-not replace that native evidence.
+`native-current-sandbox` full gate is mandatory asynchronously after each delivered
+installer as specified above; it is not a synchronous prerequisite of `build` or
+`package`. The `package-current-sandbox` installed-lifecycle gate remains explicitly
+requested only. Focused guest-local stack checks remain available for diagnosis,
+without unrelated stacks or a complete reinstall as their prerequisites. Unit
+tests do not replace native evidence.
 
 `go run ./cmd/task provisioning-preflight` must finish within 45 seconds and runs
 automatically before the full native and installed-candidate gates. A selected

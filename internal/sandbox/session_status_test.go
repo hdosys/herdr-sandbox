@@ -105,6 +105,11 @@ func TestFailedInitialProvisioningCanRetryWithoutReplacingGuest(t *testing.T) {
 	if err != nil || retry.ID == operation.ID {
 		t.Fatalf("retry operation = %#v, error=%v", retry, err)
 	}
+	status = SessionStatus{State: SessionConnectable}
+	enrichSessionStatus(root, active, &status)
+	if status.LastFailure == nil || status.LastFailure.ID != operation.ID || status.LastFailure.Message != "Project profile failed." || status.Operation.ID != retry.ID {
+		t.Fatalf("retry erased the original failure: %#v", status)
+	}
 	ready := readyStatus(connectable)
 	ready.SchemaVersion = readyStatusSchemaVersion
 	ready.HerdrVersion, ready.HerdrRuntimeVersion, ready.HerdrProtocol, ready.HerdrBinary = "herdr 1", "1+build", 18, testGuestHerdrExecutable
@@ -117,6 +122,10 @@ func TestFailedInitialProvisioningCanRetryWithoutReplacingGuest(t *testing.T) {
 	status, err = classifyManagedSession(root, active)
 	if err != nil || status.State != SessionReady || status.RunID != active.RunID || status.PID != active.PID || !sameConnectionIdentity(connectable, ready) {
 		t.Fatalf("retry did not retain guest identity: %#v, %v", status, err)
+	}
+	enrichSessionStatus(root, active, &status)
+	if status.LastFailure == nil || status.LastFailure.ID != operation.ID || status.Operation.State != operationStateSucceeded || status.State != SessionReady {
+		t.Fatalf("success erased the failure or failure changed readiness: %#v", status)
 	}
 	for _, unsafe := range []SessionStatus{{State: SessionStale}, {State: SessionUnmanaged}, {State: SessionFailed}} {
 		if canResumeSession(unsafe) {

@@ -908,3 +908,31 @@ func TestPrintSessionStatusDoesNotAdvertiseAttachUntilReadyAndIdle(t *testing.T)
 		})
 	}
 }
+
+func TestStatusKeepsFailureVisibleDuringRetryAndAfterSuccess(t *testing.T) {
+	for _, state := range []string{"running", "succeeded"} {
+		status := sandbox.SessionStatus{
+			State: sandbox.SessionReady, Message: "Installing tooling",
+			Operation:       &sandbox.SessionOperation{ID: "retry", State: state, Phase: "development-provisioning", Message: "Installing tooling"},
+			LastFailure:     &sandbox.SessionOperation{ID: "first", State: "failed", Phase: "development-incomplete", Message: "Project audio: REAPER exited with code 7", CompletedAtUTC: "2026-12-01T10:20:00Z"},
+			LastFailurePath: `C:\state\last-failure.json`,
+		}
+		for _, render := range []func(io.Writer, sandbox.SessionStatus){printSessionSummary, printSessionStatus} {
+			var output bytes.Buffer
+			render(&output, status)
+			for _, want := range []string{"not the current result", "REAPER exited with code 7", "2026-12-01T10:20:00Z", status.LastFailurePath} {
+				if !strings.Contains(output.String(), want) {
+					t.Fatalf("%s status lost %q: %s", state, want, output.String())
+				}
+			}
+			if strings.Contains(output.String(), "Sandbox: failed") {
+				t.Fatal("historical failure downgraded current guest readiness")
+			}
+		}
+		var summary bytes.Buffer
+		printSessionSummary(&summary, status)
+		if count := strings.Count(summary.String(), status.Message); count > 1 || state == "running" && count != 1 {
+			t.Fatalf("summary duplicated progress: %s", summary.String())
+		}
+	}
+}

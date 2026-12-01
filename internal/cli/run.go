@@ -685,6 +685,8 @@ func printSessionSummary(output io.Writer, status sandbox.SessionStatus) {
 	} else {
 		fmt.Fprintf(output, "Last setup: %s\n", status.Operation.State)
 		if status.Operation.State != "succeeded" {
+			fmt.Fprintf(output, "  Phase: %s\n", status.Operation.Phase)
+			fmt.Fprintf(output, "  Updated: %s\n", status.Operation.UpdatedAtUTC)
 			fmt.Fprintf(output, "  %s\n", status.Operation.Message)
 			if status.State == sandbox.SessionReady && status.Operation.State != "running" {
 				if status.NeedsInitialSetup() {
@@ -695,9 +697,10 @@ func printSessionSummary(output io.Writer, status sandbox.SessionStatus) {
 			}
 		}
 	}
-	if status.Message != "" {
+	if status.Message != "" && (status.Operation == nil || status.Message != status.Operation.Message) {
 		fmt.Fprintln(output, status.Message)
 	}
+	printLastFailure(output, status)
 	if status.RemoteAccess != nil {
 		fmt.Fprintf(output, "Remote SSH: %s\n", status.RemoteAccess.URI)
 		fmt.Fprintln(output, "Connection commands and fingerprint: sandbox remote")
@@ -788,6 +791,7 @@ func printSessionStatusAt(output io.Writer, status sandbox.SessionStatus, now ti
 		fmt.Fprintf(output, "  Message: %s\n", status.Operation.Message)
 		fmt.Fprintf(output, "  Updated: %s\n", status.Operation.UpdatedAtUTC)
 	}
+	printLastFailure(output, status)
 	if status.DiagnosticsPath != "" {
 		fmt.Fprintln(output, "\nDiagnostics")
 		fmt.Fprintf(output, "  Path: %s\n", status.DiagnosticsPath)
@@ -817,6 +821,16 @@ func printSessionStatusAt(output io.Writer, status sandbox.SessionStatus, now ti
 	}
 	if status.NextAction != "" {
 		fmt.Fprintf(output, "\nNext: %s\n", status.NextAction)
+	}
+}
+
+func printLastFailure(output io.Writer, status sandbox.SessionStatus) {
+	if failure := status.LastFailure; failure != nil {
+		if status.Operation == nil || failure.ID != status.Operation.ID {
+			fmt.Fprintf(output, "Previous unsuccessful attempt (retained, not the current result): %s\n", failure.State)
+			fmt.Fprintf(output, "  Completed: %s\n  Phase: %s\n  Cause: %s\n", failure.CompletedAtUTC, failure.Phase, failure.Message)
+		}
+		fmt.Fprintf(output, "Failure record: %s\n", status.LastFailurePath)
 	}
 }
 

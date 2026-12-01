@@ -86,10 +86,13 @@ func TestSessionOperationKeepsGuestAndOperationRunIdentityExact(t *testing.T) {
 }
 
 func TestSanitizeOperationMessageIsSingleLineAndByteBounded(t *testing.T) {
-	message := sanitizeOperationMessage("  first\r\nsecond\x1b]8;;https://example.test\a link  " + strings.Repeat("é", 400))
+	message := sanitizeOperationMessage("  first\r\nsecond\x1b]8;;https://example.test\a link  " + strings.Repeat("é", maximumOperationMessageLen))
 	if strings.ContainsAny(message, "\r\n\x1b\a") || len([]byte(message)) > maximumOperationMessageLen ||
 		!strings.HasPrefix(message, "first second") {
 		t.Fatalf("sanitized message = %q (%d bytes)", message, len([]byte(message)))
+	}
+	if !strings.HasSuffix(message, "[diagnostic truncated]") || message != sanitizeOperationMessage(message) {
+		t.Fatal("truncation must be explicit and persisted messages stable")
 	}
 }
 

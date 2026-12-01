@@ -294,6 +294,13 @@ explicitly stated otherwise.
   cache nor forces dependency reinstallation to conceal incomplete package files.
 
 - Failure names the failed phase and points to bounded, terminal-safe diagnostics. `up` has a four-hour launch-to-ready deadline by default; an explicit positive `--timeout` replaces it for that run, while caller cancellation and narrower external-operation timeouts remain enforced. Ctrl+C cancels retained provisioning, skips the terminal Explorer-restart wait, performs only bounded task cleanup, preserves Sandbox state, and exits with status 130; a second Ctrl+C restores the operating system's immediate termination behavior. Retained reprovisioning publishes live progress and one host-owned bounded current/latest operation result separately from guest readiness, so a failed refresh never erases or falsely downgrades an otherwise ready guest. If a retained operation exits without a terminal result, the next lifecycle-lock owner records it as interrupted before any close, replacement, or cleanup mutation; another operation cannot silently overwrite a still-running record.
+- Terminal provisioning errors retain the individual component causes, not only
+  their count. The current run keeps one bounded `last-failure.json` alongside
+  `operation.json`. A retry or later success does not erase it. Both status views
+  show its cause, phase, time and file path, clearly distinguishing a previous
+  unsuccessful attempt from the current outcome. A new unsuccessful attempt
+  replaces that record; explicit inactive-run cleanup removes it with its run.
+  Truncated diagnostics are marked. Historical failure never downgrades readiness.
 - Cancelled pre-launch preparation reports that no Sandbox was launched. After
   launch, the guest is preserved; minimal bootstrap may finish independently.
   Development cancellation closes the SSH input lease and waits boundedly for

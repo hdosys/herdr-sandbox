@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +17,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"herdr-sandbox/internal/installerartifact"
+	"herdr-sandbox/internal/productidentity"
 )
 
 const (
@@ -48,11 +53,76 @@ type currentSandboxIdentity struct {
 	SSHD          currentSandboxProcessIdentity   `json:"sshd"`
 }
 
-func nativeCurrentSandbox(ctx context.Context, stdout, stderr io.Writer, payloadDirectory string) error {
+func nativeCurrentSandbox(ctx context.Context, stdout, stderr io.Writer) (resultErr error) {
+	if err := requireCurrentSandbox(); err != nil {
+		return err
+	}
+	commit, err := cleanPackageSource(ctx)
+	if err != nil {
+		return err
+	}
+	evidence, err := installerartifact.Read(filepath.Join("build", "dist", canonicalLocalEvidenceName))
+	if err != nil {
+		return fmt.Errorf("read current installer provenance; build the candidate with package first: %w", err)
+	}
+	if evidence.Product != productidentity.ApplicationName {
+		return errors.New("current-Sandbox acceptance requires the Sandbox installer, not a workstation installer")
+	}
+	if err := validateLocalInstallerSource(ctx, evidence.Identity.Revision); err != nil {
+		return err
+	}
+	if err := verifyCurrentSandboxCandidate(evidence); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Verifying installer %s (SHA-256 %s), source %s, checkout %s.\n", evidence.Identity.Freshness, evidence.InstallerSHA256, evidence.Identity.Revision, commit)
+	defer func() {
+		// Even a cancelled run must report whether its source and candidate stayed
+		// unchanged. This check grants no further provisioning time.
+		checkContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		current, sourceErr := cleanPackageSource(checkContext)
+		if sourceErr == nil && current != commit {
+			sourceErr = errors.New("source commit changed during current-Sandbox acceptance")
+		}
+		resultErr = errors.Join(resultErr, sourceErr, verifyCurrentSandboxCandidate(evidence))
+		result := "passed"
+		if resultErr != nil {
+			result = "failed"
+		}
+		report := struct {
+			nativeAcceptanceEvidence
+			InstallerSHA256 string `json:"installerSHA256"`
+			SourceRevision  string `json:"sourceRevision"`
+		}{nativeAcceptanceEvidence{
+			Kind: "current-sandbox-acceptance", Commit: commit,
+			Platform: runtime.GOOS + "/" + runtime.GOARCH,
+			Command:  "go run ./cmd/task native-current-sandbox", Result: result,
+			Boundaries: []string{"base-and-default-packages", "all-init-stacks", "handy-and-herdr", "audio-reaper-connection", "preserved-ssh-and-herdr"},
+		}, evidence.InstallerSHA256, evidence.Identity.Revision}
+		resultErr = errors.Join(resultErr, json.NewEncoder(stdout).Encode(report))
+	}()
 	if err := currentSandboxProvisioningPreflight(ctx, stdout, stderr); err != nil {
 		return err
 	}
-	return nativeCurrentSandboxProvisioning(ctx, stdout, stderr, payloadDirectory)
+	return nativeCurrentSandboxProvisioning(ctx, stdout, stderr, "")
+}
+
+func verifyCurrentSandboxCandidate(evidence localInstallerEvidence) error {
+	current, err := installerartifact.Read(filepath.Join("build", "dist", canonicalLocalEvidenceName))
+	if err != nil {
+		return err
+	}
+	if current.Product != evidence.Product || current.Identity != evidence.Identity || current.InstallerSHA256 != evidence.InstallerSHA256 || !maps.Equal(current.PayloadSHA256, evidence.PayloadSHA256) {
+		return errors.New("current installer provenance changed during verification")
+	}
+	hash, err := fileSHA256(canonicalLocalInstallerPath("."))
+	if err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash) != evidence.InstallerSHA256 {
+		return errors.New("current installer does not match the candidate under verification")
+	}
+	return nil
 }
 
 func currentSandboxProvisioningPreflight(ctx context.Context, stdout, stderr io.Writer) error {
