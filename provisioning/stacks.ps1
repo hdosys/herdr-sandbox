@@ -4188,21 +4188,18 @@ function Install-StackHyperFramesRendering {
         } catch {
             throw "HyperFrames package identity is unreadable: $($_.Exception.Message)"
         }
-        $engine = [string]$package.engines.node
+        # npm_config_engine_strict validates the package's complete Node.js range
+        # during installation. Do not reinterpret it with a narrower range parser.
         $binRelative = [string]$package.bin.hyperframes
         if ($binRelative.StartsWith('./', [StringComparison]::Ordinal) -or
             $binRelative.StartsWith('.\', [StringComparison]::Ordinal)) {
             $binRelative = $binRelative.Substring(2)
         }
-        if ($engine -notmatch '^>=\s*(?<major>\d+)(?:\.0(?:\.0)?)?\s*$') {
-            throw "HyperFrames package Node.js engine is unsupported: $engine"
-        }
-        $minimumNodeMajor = [int]$Matches['major']
         if ([string]$package.name -cne 'hyperframes' -or
-            $minimumNodeMajor -lt 22 -or [string]::IsNullOrWhiteSpace($binRelative) -or
+            [string]::IsNullOrWhiteSpace($binRelative) -or
             [IO.Path]::IsPathRooted($binRelative) -or
             @($binRelative -split '[/\\]' | Where-Object { $_ -ceq '.' -or $_ -ceq '..' }).Count -ne 0) {
-            throw [Security.SecurityException]::new('HyperFrames package identity or Node.js 22+ readiness is invalid.')
+            throw [Security.SecurityException]::new('HyperFrames package identity is invalid.')
         }
         if ([string]$package.version -cne $Version) {
             Write-Warning "HyperFrames installed successfully, but its package version does not match $Version. Provisioning will continue to command and browser smokes."

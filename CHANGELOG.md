@@ -9,6 +9,8 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Changed
 
+- HyperFrames provisioning accepts the package's complete Node.js version range
+  through npm's strict engine validation instead of a major-only parser.
 - Provisioning errors show the failed components and their causes. Status retains
   the last unsuccessful attempt across retries and later success, with its phase,
   timestamp and diagnostic file, without confusing it with the current result.
