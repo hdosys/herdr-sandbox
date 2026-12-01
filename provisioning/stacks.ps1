@@ -2927,10 +2927,11 @@ function Set-OracleResearchPatch {
     if ($original -gt 0 -and $patched -gt 0) { throw 'Oracle patch inputs are mixed; refusing partial installation.' }
     if ($original -gt 0) {
         $git = (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        # npm publishes LF bytes. Keep patch output independent of host/user Git settings.
         Invoke-ProvisioningNative -Role 'Oracle patch input validation' -FilePath $git `
-            -ArgumentList @('-C', $PackageRoot, 'apply', '--check', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
+            -ArgumentList @('-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-C', $PackageRoot, 'apply', '--check', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
         Invoke-ProvisioningNative -Role 'Oracle research selection patch' -FilePath $git `
-            -ArgumentList @('-C', $PackageRoot, 'apply', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
+            -ArgumentList @('-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-C', $PackageRoot, 'apply', '--recount', '--unidiff-zero', $PatchPath) | Out-Null
     }
     foreach ($entry in $Manifest.files.PSObject.Properties) {
         $path = Join-Path $PackageRoot $entry.Name

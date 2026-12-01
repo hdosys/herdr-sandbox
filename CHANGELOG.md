@@ -9,6 +9,8 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Changed
 
+- Oracle provisioning applies its verified patch with package-owned LF line endings,
+  independently of Windows Git defaults or later user-configuration imports.
 - HyperFrames provisioning accepts the package's complete Node.js version range
   through npm's strict engine validation instead of a major-only parser.
 - Provisioning errors show the failed components and their causes. Status retains
