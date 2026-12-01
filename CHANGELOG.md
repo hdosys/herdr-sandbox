@@ -23,8 +23,11 @@ represent failed tag attempts; this changelog does not recreate them.
 - Remote devices can be named, added by pasting a public key, renamed, rekeyed,
   or removed. Approved changes remain on the host and apply automatically to the
   current tailnet guest. Saved-but-unconfirmed access is reported explicitly.
-- Bare invocation is read-only, help is command-specific, and `down` requires
-  confirmation of guest-data loss while preserving host edits and saved keys.
+- Bare invocation is read-only and help is command-specific. Explicit commands
+  execute without a second confirmation, including `down` and remote access
+  changes. Guest-data loss is still explained; host edits and saved keys remain.
+- Interrupted setup retains its last working phase instead of losing the evidence
+  needed to decide whether Tailscale identity capture is required before shutdown.
 - `sandbox status` separates usability from incomplete setup, with full diagnostic
   details available through `--verbose`.
 - Retained refresh verifies Tailscale without interrupting its service and avoids

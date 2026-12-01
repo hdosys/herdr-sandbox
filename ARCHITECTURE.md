@@ -172,10 +172,10 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - It then force-terminates the exact child client followed by its exact launcher and waits boundedly for both, bypassing the Windows close-confirmation dialog without targeting any unowned process.
 - Capture, host persistence, refusal, or termination failure restarts Tailscale when the guest remains reachable and preserves ownership for diagnosis.
 - A missing-process stale record is cleared only when no unmanaged Sandbox remains.
-- After syntax validation and required approval, mutating lifecycle paths use the
+- After syntax validation, mutating lifecycle paths use the
   single cleanup owner; `clean` invokes it directly. `down` prints the guest-only
-  data-loss and host-edit warning and obtains confirmation or `--yes` before any
-  cleanup or shutdown mutation. `InspectSession` serves the overview,
+  data-loss and host-edit warning before cleanup or shutdown, without a second
+  confirmation. `InspectSession` serves the overview,
   `status`, and remote listing without cleanup or operation-record writes. A busy
   lifecycle lock explained by a strict running operation permits a stable snapshot
   guarded by unchanged active/operation identity. Help, plan, and invalid input
@@ -511,7 +511,7 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
   replaces the authorization file and updates its existing prepared digest.
   A failed digest publication restores the previous authorization file and reports
   failure; it does not leave the new keys silently active. The approved canonical
-  snapshot travels from confirmation to application, which rejects configuration
+  snapshot travels from selection to application, which rejects configuration
   drift before guest mutation.
   Exact read-back and unchanged listener identity precede atomic publication to
   the existing run-input authorization snapshot. No new state owner, enrollment,

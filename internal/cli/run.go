@@ -22,7 +22,7 @@ const usage = `Usage: sandbox COMMAND
   refresh  Explicitly apply configuration/tool updates, reusing unchanged steps
   remote   Manage permanent device access and apply changes to the running guest
   status   Show usability, the last setup result and the next action (--verbose for details)
-  down     Discard the guest after confirmation; host files and saved keys remain
+  down     Discard the guest; host files and saved keys remain
 
 Running sandbox without arguments shows a read-only overview.
 Use sandbox COMMAND --help for that command only.
@@ -300,26 +300,12 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 	case "remote":
 		return runRemote(ctx, args[1:], stdin, stdout, stderr, dependencies)
 	case "down":
-		flags := flag.NewFlagSet("sandbox down", flag.ContinueOnError)
-		flags.SetOutput(stderr)
-		yes := flags.Bool("yes", false, "confirm discarding guest-only data")
-		if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+		if len(args) != 1 {
 			fmt.Fprintln(stderr, "sandbox: down does not accept these arguments")
 			fmt.Fprint(stderr, scopedUsage("down"))
 			return 2
 		}
 		fmt.Fprintln(stdout, "Discarding the Sandbox permanently removes guest-only files. Host projects, their edits, and saved device keys remain; host-file changes are NOT rolled back.")
-		if !*yes {
-			approved, err := confirmPrompt(bufio.NewReaderSize(stdin, 8192), stdout, "Discard the Sandbox?")
-			if err != nil {
-				fmt.Fprintln(stderr, "sandbox:", err)
-				return 1
-			}
-			if !approved {
-				fmt.Fprintln(stdout, "Cancelled. Sandbox preserved.")
-				return 0
-			}
-		}
 		if !cleanupBeforeCommand(ctx, stderr, dependencies.cleanup) {
 			return 1
 		}
@@ -368,7 +354,7 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 	flags.StringVar(&options.ProjectDirectory, "project", "", "exact project directory for setup")
 	flags.Var(&initialStacks, "stack", "stack for a new project profile; repeat for several stacks")
 	flags.BoolVar(&remoteAccess, "remote-access", false, "enable Tailscale during initial configuration")
-	flags.BoolVar(&yes, "yes", false, "approve the explicitly selected initial project and remote-access settings")
+	flags.BoolVar(&yes, "yes", false, "skip the optional remote-access question during guided project selection")
 	flags.StringVar(&provisioningMode, "provisioning", "normal", "normal or installer")
 	flags.StringVar(&options.InstallerPath, "installer", "", "exact workstation installer with its matching JSON sidecar")
 	flags.Usage = func() {}

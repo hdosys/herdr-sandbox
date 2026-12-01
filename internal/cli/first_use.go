@@ -24,11 +24,7 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 		}
 		if remote && !selection.RemoteEnabled {
 			_, saved, err := deps.changeRemote(ctx, sandbox.RemoteChange{Action: "enable"}, func(sandbox.RemoteSettings) bool {
-				if yes {
-					return true
-				}
-				approved, readErr := confirmPrompt(reader, output, "Enable Tailscale and the managing host's remote shell access?")
-				return readErr == nil && approved
+				return true
 			})
 			if err != nil {
 				fmt.Fprintln(stderr, "sandbox: remote configuration was not confirmed:", err)
@@ -41,11 +37,11 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 		}
 		return true
 	}
-	if !deps.interactive(input) && (len(stacks) == 0 || !yes) {
-		fmt.Fprintln(stderr, "sandbox: first use needs an approved project and stack. Run sandbox up interactively, or sandbox up --project PATH --stack NAME --yes --no-attach.")
+	if !deps.interactive(input) && (len(stacks) == 0 || options.ProjectDirectory == "") {
+		fmt.Fprintln(stderr, "sandbox: first use needs an explicit project and stack. Run sandbox up interactively, or sandbox up --project PATH --stack NAME --no-attach.")
 		return false
 	}
-	if deps.interactive(input) {
+	if deps.interactive(input) && options.ProjectDirectory == "" {
 		folder, err := readPrompt(reader, output, "Project folder ["+selection.Directory+"]: ", 4096)
 		if err != nil {
 			fmt.Fprintln(stderr, "sandbox:", err)
@@ -75,7 +71,7 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 			}
 			stacks = strings.Fields(strings.ReplaceAll(line, ",", " "))
 		}
-		if !remote && !selection.RemoteEnabled {
+		if !yes && options.ProjectDirectory == "" && !remote && !selection.RemoteEnabled {
 			remote, err = confirmPrompt(reader, output, "Enable remote access through Tailscale? Browser sign-in may be required")
 			if err != nil {
 				fmt.Fprintln(stderr, "sandbox:", err)
@@ -98,18 +94,6 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 	}
 	if memory > 0 {
 		fmt.Fprintf(output, "Memory: %d MB (change with --memory-mb).\n", memory)
-	}
-	approved := yes
-	if !approved {
-		approved, err = confirmPrompt(reader, output, "Use this project and start setup?")
-		if err != nil {
-			fmt.Fprintln(stderr, "sandbox:", err)
-			return false
-		}
-	}
-	if !approved {
-		fmt.Fprintln(output, "Cancelled. No project profile or access setting was changed.")
-		return false
 	}
 	if err := ctx.Err(); err != nil {
 		fmt.Fprintln(stderr, "sandbox:", err)

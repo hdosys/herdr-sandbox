@@ -185,18 +185,21 @@ func TestInterruptAbandonedSessionOperationPersistsTerminalRecovery(t *testing.T
 	if err := os.MkdirAll(runDirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, err := startSessionOperation(runDirectory, runID, operationKindReprovision,
-		"configuration-sync", "Copying configuration")
+	_, err := startSessionOperation(runDirectory, runID, operationKindSetup,
+		"development-provisioning", "Installing development tools")
 	if err != nil {
 		t.Fatal(err)
 	}
 	interruptedOperation, interrupted, err := interruptAbandonedRunOperation(dataDirectory, runID)
 	if err != nil || !interrupted || interruptedOperation.State != operationStateInterrupted ||
-		interruptedOperation.Phase != "interrupted" {
+		interruptedOperation.Phase != "development-provisioning" {
 		t.Fatalf("interrupted = %t, operation = %#v, error = %v", interrupted, interruptedOperation, err)
 	}
 	loaded, found, err := readSessionOperation(runDirectory)
 	if err != nil || !found || loaded != interruptedOperation {
 		t.Fatalf("persisted interruption = %#v, found = %t, error = %v", loaded, found, err)
+	}
+	if !tailscaleFailurePrecedesIdentity(loaded.Phase, true) {
+		t.Fatal("interrupted initial provisioning would capture a Tailscale identity that has not been restored yet")
 	}
 }

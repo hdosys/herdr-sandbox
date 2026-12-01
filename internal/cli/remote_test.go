@@ -11,7 +11,7 @@ import (
 	"herdr-sandbox/internal/sandbox"
 )
 
-func TestRemotePastedKeyRequiresApprovalAndAppliesExactSavedSnapshot(t *testing.T) {
+func TestRemotePastedKeyAppliesExactSavedSnapshotWithoutConfirmation(t *testing.T) {
 	for _, choice := range []string{"", "n\n", "y\n"} {
 		deps := defaultCommandDependencies()
 		deps.remoteSettings = func(context.Context) (sandbox.RemoteSettings, error) { return sandbox.RemoteSettings{}, nil }
@@ -37,7 +37,7 @@ func TestRemotePastedKeyRequiresApprovalAndAppliesExactSavedSnapshot(t *testing.
 		}
 		var out, stderr bytes.Buffer
 		code := runWithCommandDependencies(t.Context(), []string{"remote", "add", "--name", "Laptop"}, strings.NewReader("public-key-input\n"+choice), &out, &stderr, deps)
-		if code != 0 || approved != (choice == "y\n") || applied != approved {
+		if code != 0 || !approved || !applied || strings.Contains(out.String(), "Confirm access change?") {
 			t.Fatalf("code=%d approved=%t applied=%t err=%s", code, approved, applied, &stderr)
 		}
 	}
@@ -62,7 +62,7 @@ func TestRemoteChangeReportsPendingOrAppliedWithoutStartingGuest(t *testing.T) {
 			return sandbox.HostHerdr{}, nil
 		}
 		var out, stderr bytes.Buffer
-		code := runWithCommandDependencies(t.Context(), []string{"remote", "enable", "--yes"}, strings.NewReader(""), &out, &stderr, deps)
+		code := runWithCommandDependencies(t.Context(), []string{"remote", "enable"}, strings.NewReader(""), &out, &stderr, deps)
 		if outcome == "failed" {
 			if code != 1 || !strings.Contains(stderr.String(), "live application was NOT confirmed") || strings.Contains(out.String(), "Applied and verified") {
 				t.Fatalf("false success: %d %s %s", code, &out, &stderr)
@@ -88,7 +88,7 @@ func TestRemoteMenuSelectsStableFingerprintAndWarnsOnRemoval(t *testing.T) {
 	}
 	deps.applyRemoteKeys = func(context.Context, []string) (bool, error) { return true, nil }
 	var out, stderr bytes.Buffer
-	code := runWithCommandDependencies(t.Context(), []string{"remote"}, strings.NewReader("4\n1\ny\n"), &out, &stderr, deps)
+	code := runWithCommandDependencies(t.Context(), []string{"remote"}, strings.NewReader("4\n1\n"), &out, &stderr, deps)
 	if code != 0 || !strings.Contains(out.String(), "Existing SSH sessions are NOT disconnected") {
 		t.Fatalf("code=%d %s %s", code, &out, &stderr)
 	}

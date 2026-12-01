@@ -347,7 +347,7 @@ func TestRunInformationalAndInvalidInputDoesNotCleanup(t *testing.T) {
 }
 
 func TestRunValidCommandsAttemptCleanupBeforeNativeWork(t *testing.T) {
-	for _, args := range [][]string{{"down", "--yes"}, {"clean"}, {"up", "--no-attach"}} {
+	for _, args := range [][]string{{"down"}, {"clean"}, {"up", "--no-attach"}} {
 		t.Run(strings.Join(args, "_"), func(t *testing.T) {
 			called := false
 			cleanup := func(context.Context) (sandbox.CleanResult, error) {
@@ -448,7 +448,7 @@ func TestRunDownUsesInjectedOwner(t *testing.T) {
 			}
 			var stdout bytes.Buffer
 			var stderr bytes.Buffer
-			code := runWithCommandDependencies(context.Background(), []string{"down", "--yes"}, &bytes.Buffer{}, &stdout, &stderr, dependencies)
+			code := runWithCommandDependencies(context.Background(), []string{"down"}, &bytes.Buffer{}, &stdout, &stderr, dependencies)
 			output := stdout.String()
 			unexpectedOutput := stderr.String()
 			if test.downError != nil {
@@ -484,7 +484,7 @@ func TestRunDownStopsBeforePullAndReportsPostStopPullFailure(t *testing.T) {
 		return sandbox.HostConfigurationPullResult{Pulled: []string{"OpenCode configuration"}}, errors.New("diverged")
 	}
 	var stdout, stderr bytes.Buffer
-	code := runWithCommandDependencies(context.Background(), []string{"down", "--yes"}, &bytes.Buffer{}, &stdout, &stderr, dependencies)
+	code := runWithCommandDependencies(context.Background(), []string{"down"}, &bytes.Buffer{}, &stdout, &stderr, dependencies)
 	if code != 1 || strings.Join(order, "|") != "cleanup|down|pull" || !strings.Contains(stdout.String(), "Result: stopped") ||
 		!strings.Contains(stdout.String(), "OpenCode configuration") || !strings.Contains(stderr.String(), "Sandbox is stopped") {
 		t.Fatalf("code = %d, order = %v, stdout = %q, stderr = %q", code, order, stdout.String(), stderr.String())

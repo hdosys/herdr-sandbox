@@ -195,10 +195,17 @@ explicitly stated otherwise.
   scoped help. Existing advanced commands and installer-only paths remain available.
 - First `up` guides project and stack selection plus optional Tailscale access,
   without requiring `init`, `plan`, or JSON editing. `--project PATH`, repeated
-  `--stack NAME`, `--remote-access`, and `--yes` supply explicit choices. Approval
+  `--stack NAME` and `--remote-access` supply explicit choices. `--yes` skips the
+  optional remote-access question during guided selection. Approval
   is for the exact selected folder. An explicit child path cannot silently widen
   to an ancestor profile; protected home roots are rejected before profile creation.
   Selecting a folder with a profile reuses it without rewriting it.
+- Explicit commands and completed guided selections execute without a second
+  confirmation. `down` still explains guest-data loss and preserves saved device
+  identities; access changes still validate exact device keys. Missing required
+  selections are requested interactively or rejected in noninteractive use.
+- Interrupted operations retain their last phase so shutdown can distinguish an
+  initial setup that never reached Tailscale from an identity that needs saving.
 - `sandbox config` reports whether it created the default configuration or opened an existing file, then points to `sandbox plan` as the next validation step.
 - `sandbox config`, setup, and portable first-use seeding refresh the app-owned adjacent `config.sample.json` and `config.schema.json`; they never rewrite an existing user-owned `config.json`. The optional `$schema` field accepts only `./config.schema.json`, gives editors local structural guidance, and never replaces runtime validation.
 - After successful provisioning and before optional attach, `sandbox up` prints preparation, provisioning, and total elapsed time in one line.
@@ -314,13 +321,13 @@ explicitly stated otherwise.
 - Current package additions, removals, and version selections are applied by retained reprovisioning. Changed retained plans still name the exact differing audio input, audio output, memory, cache, folder mounts, workspace, Tailscale, or residual launch-contract fields. Remote SSH keys are mutable authorization: `refresh` applies pending key changes to the existing endpoint. Key-only changes do not require `down` or a new guest.
 - `status` summarizes app-owned guest usability separately from the current or latest setup result, with warnings and next actions. Missing completion evidence is explicit. `status --verbose` additionally shows start time, age, versions/protocol, workspace identities, bounded timings, diagnostics, processes, and guest free capacity queried over verified SSH. Capacity describes the guest `C:` logical volume, not its host-storage footprint. Status waits only boundedly for the lifecycle lock and may return a stable read-only snapshot while retained reprovisioning owns it. Exit status is zero only for `ready`; non-ready states return one. A failed setup can coexist with a usable ready guest and remains visible in both output forms.
 - `down` warns before any mutation that guest-only data will be lost and host
-  edits are not rolled back, then requires confirmation or `--yes`. It bounds
+  edits are not rolled back, then executes without a confirmation prompt. It bounds
   lifecycle-lock and process inspection/termination waits, and reports an actionable
   status command when another operation remains active. It is idempotent and
   terminates only the revalidated app-owned launcher/client tree without opening
   the Windows close-confirmation dialog. Unowned or changed processes are refused.
 - When stable Tailscale identity is enabled for a ready guest, `down` stops the service, protects local state against the already verified identity, and terminates the guest without control-plane readiness or a successful-path service restart. A failed persistence or termination attempt restarts Tailscale before returning.
-- After syntax and required approval, mutating lifecycle commands use the shared
+- After syntax validation, mutating lifecycle commands use the shared
   lifecycle-locked cleanup owner; `clean` invokes it directly. It preserves the
   exact running app-owned guest and removes only validated inactive run data.
   Stale active and SSH target state may be removed only when process evidence
@@ -410,8 +417,8 @@ Herdr Sandbox is pre-1.0 and makes no backward-compatibility promise.
   Device selectors also accept fingerprints. Add and replace consume one pasted
   public key from stdin, with standard OpenSSH copy instructions on the client;
   no SSH connection between clients, file importer, or incoming-list discovery is
-  required. Mutations preview the selection and require default-no confirmation
-  or `--yes`; `apply` uses the already saved selection and accepts no such flags.
+  required. Mutations show the selection and execute without another confirmation;
+  `apply` uses the already saved selection.
 - The existing raw `remoteSSHAuthorizedKeys` array remains the authorization owner.
   Optional `remoteSSHDeviceNames` in the same host configuration maps fingerprints
   to labels, not a second device registry. Existing keys may remain unnamed;

@@ -11,7 +11,7 @@ func scopedUsage(command string) string {
 	case "status":
 		return "Usage: sandbox status [--verbose]\nRead-only health and setup result. A usable guest may have a failed update. Exit 0 only when ready.\n"
 	case "down":
-		return "Usage: sandbox down [--yes]\nDiscard the exact managed guest after explicit confirmation. Guest-only data is lost.\nMapped host-file edits and permanently saved device keys remain; host edits are not rolled back.\n"
+		return "Usage: sandbox down\nDiscard the exact managed guest without another confirmation. Guest-only data is lost.\nMapped host-file edits and permanently saved device keys remain; host edits are not rolled back.\n"
 	case "attach":
 		return "Usage: sandbox attach\nVerify and open the existing ready environment without any setup or update.\n"
 	case "init":

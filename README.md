@@ -194,8 +194,8 @@ The checked build writes the same four files to `build\bin`. Use that executable
 ### Choose what the guest can access
 
 Start with the project folder you want to expose. `sandbox up` guides first-use
-project and stack selection, offers optional Tailscale access, and asks you to
-approve the exact folder. No separate `init`, `plan`, or JSON editing is required.
+project and stack selection and offers optional Tailscale access. Your selected
+folder is used without a second confirmation. No separate `init`, `plan`, or JSON editing is required.
 An existing project profile is reused, not overwritten. An explicit child folder
 never silently selects a broader ancestor profile; protected home roots are refused.
 
@@ -219,8 +219,8 @@ sandbox up
 Follow the prompts to choose from [Supported stacks](#supported-stacks). To supply
 the selection explicitly, use `sandbox up --project "D:\Projects\project" --stack go`.
 Repeat `--stack` to combine compatible entries, add `--remote-access` to enable
-Tailscale, and use `--yes` only when you approve the displayed selection without a
-prompt. New profiles live at `.herdr-sandbox\provision.ps1`.
+Tailscale. Explicit selections run without confirmation; `--yes` skips the optional
+remote-access question during guided selection. New profiles live at `.herdr-sandbox\provision.ps1`.
 `up` provisions the guest and attaches Herdr in the normal host terminal; the
 visible Sandbox bootstrap console needs no input.
 
@@ -237,7 +237,7 @@ update tools or configuration, even after a failed later refresh. Use
 are retained. It requires an existing app-owned guest and never starts or replaces
 one. Use `sandbox attach` to connect without resuming incomplete initial setup.
 Run `sandbox down` when finished. Before any mutation it warns that guest-only
-data will be lost and host edits will not be rolled back, then asks for confirmation.
+data will be lost and host edits will not be rolled back. It executes without another confirmation.
 
 Use `sandbox up --no-attach` from a headless caller, then attach later from a real
 terminal. Plain `ssh sandbox` remains available for diagnostics.
@@ -277,7 +277,7 @@ access may remain active. Pending removals stay visible; resolve the reported
 condition and run `sandbox remote apply`.
 
 ```powershell
-sandbox remote add --name Laptop     # Paste one public-key line, then approve
+sandbox remote add --name Laptop     # Paste one public-key line to grant access
 sandbox remote rename --device Laptop --name Travel
 sandbox remote replace --device Travel # Paste the replacement public key
 sandbox remote remove --device Travel
@@ -287,8 +287,8 @@ sandbox remote --qr                  # Connection details and URI-only QR
 ```
 
 `--device` accepts a saved name or fingerprint, including for an older unnamed
-key. Replacement keeps the name unless `--name` supplies another. Add, rename,
-replace, remove, and enable accept `--yes` for noninteractive approval; add and
+key. Replacement keeps the name unless `--name` supplies another. Explicit actions
+execute without a confirmation prompt; add and
 replace read the public key from standard input. Removing a key blocks new
 authentication only, not existing SSH sessions. The managing host's reserved
 identity cannot be renamed, replaced, or removed here.
@@ -565,7 +565,7 @@ and errors go to stderr.
 | `sandbox refresh [--project PATH] [--timeout DURATION]` | Updates only an existing app-owned guest, reusing successful unchanged steps, without attaching. |
 | `sandbox remote [--qr]` | Lists devices and connection details, with a plain menu on interactive input. `--qr` shows a connection QR without opening the menu. See device subcommands above. |
 | `sandbox status [--verbose]` | Read-only guest usability and latest setup result. `--verbose` adds diagnostics. Returns zero only for `ready`. |
-| `sandbox down [--yes]` | Warns and confirms before discarding only the app-owned guest; preserves opted-in Tailscale state. |
+| `sandbox down` | Discards only the app-owned guest without another confirmation; preserves opted-in Tailscale state. |
 
 Use `sandbox COMMAND --help` for command-scoped help. Advanced commands remain
 available without being prerequisites for first use:

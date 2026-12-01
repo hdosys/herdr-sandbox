@@ -83,7 +83,7 @@ The product protects these boundaries:
   requirement. Existing configured keys remain valid, including unnamed keys.
   Optional fingerprint labels in `remoteSSHDeviceNames` share the existing host
   config and grant no authority independently of `remoteSSHAuthorizedKeys`.
-  Changes require default-no confirmation or explicit `--yes`. Restricted
+  The explicit action and selected key authorize the change without a second prompt. Restricted
   authorized-key entries fail rather than silently losing their restrictions.
 - Approved key changes use the pinned management SSH channel and existing lifecycle
   lock. The running tailnet listener keeps its host identity, firewall and sessions;
@@ -134,7 +134,7 @@ The product protects these boundaries:
 - Destructive lifecycle and uninstall paths require exact app ownership and fail
   closed when identity changes.
 - Before `down` mutates state, it warns about guest-only data loss and the fact
-  that host edits are not rolled back, then requires confirmation or `--yes`.
+  that host edits are not rolled back, then executes the explicit command without another prompt.
   Overview, status, and remote listing are read-only and do not clean stale state.
 - Repair, upgrade, and uninstall may force-terminate only peer processes whose
   queried full image path exactly equals the installed `sandbox.exe`. They retain

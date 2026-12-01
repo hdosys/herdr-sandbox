@@ -114,7 +114,7 @@ func finishSessionOperation(runDirectory string, operation SessionOperation, sta
 
 func interruptRunningSessionOperation(runDirectory string, operation SessionOperation) (SessionOperation, error) {
 	return finishSessionOperation(runDirectory, operation, operationStateInterrupted,
-		"interrupted", "The previous retained reprovision ended without publishing a terminal result.")
+		operation.Phase, "The previous operation ended without publishing a terminal result. Last phase: "+operation.Phase+".")
 }
 
 func operationFailureState(ctx context.Context, operationErr error) string {

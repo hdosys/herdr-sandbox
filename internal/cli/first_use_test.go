@@ -13,8 +13,8 @@ import (
 	"herdr-sandbox/internal/sandbox"
 )
 
-func TestGuidedFirstUpRequiresFolderApprovalBeforeEffects(t *testing.T) {
-	for _, approval := range []string{"n\n", "y\n"} {
+func TestFirstUpUsesSelectedFolderWithoutAnotherConfirmation(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
 		deps := defaultCommandDependencies()
 		deps.interactive = func(io.Reader) bool { return true }
 		deps.firstUse = func(string) (sandbox.FirstUse, error) {
@@ -44,28 +44,35 @@ func TestGuidedFirstUpRequiresFolderApprovalBeforeEffects(t *testing.T) {
 			return sandbox.Connection{}, nil
 		}
 		var out, stderr bytes.Buffer
-		code := runWithCommandDependencies(t.Context(), []string{"up", "--no-attach"}, strings.NewReader("\ngo\nn\n"+approval), &out, &stderr, deps)
-		approved := approval == "y\n"
-		if initialized != approved || provisioned != approved || cleaned != approved || approved && code != 0 {
-			t.Fatalf("approval=%q code=%d initialized=%t provisioned=%t cleanup=%t err=%s", approval, code, initialized, provisioned, cleaned, &stderr)
+		args, input := []string{"up", "--no-attach"}, "\ngo\nn\n"
+		if explicit {
+			args = append(args, "--project", `C:\Projects\demo`, "--stack", "go")
+			input = ""
+		}
+		code := runWithCommandDependencies(t.Context(), args, strings.NewReader(input), &out, &stderr, deps)
+		if !initialized || !provisioned || !cleaned || code != 0 || strings.Contains(out.String(), "Use this project") {
+			t.Fatalf("explicit=%t code=%d initialized=%t provisioned=%t cleanup=%t err=%s", explicit, code, initialized, provisioned, cleaned, &stderr)
 		}
 	}
 }
 
-func TestDownRefusalDoesNotMutateAndExplainsHostEdits(t *testing.T) {
-	for _, input := range []string{"", "n\n", "invalid\n"} {
+func TestDownExecutesWithoutReadingConfirmationAndExplainsHostEdits(t *testing.T) {
+	for _, input := range []string{"", "n\n"} {
 		deps := defaultCommandDependencies()
+		stopped := false
 		deps.cleanup = func(context.Context) (sandbox.CleanResult, error) {
-			t.Fatal("declined down mutated state")
 			return sandbox.CleanResult{}, nil
 		}
 		deps.down = func(context.Context) (sandbox.DownResult, error) {
-			t.Fatal("declined down stopped a guest")
+			stopped = true
 			return sandbox.DownResult{}, nil
+		}
+		deps.pullHostConfigOnDown = func(context.Context) (sandbox.HostConfigurationPullResult, error) {
+			return sandbox.HostConfigurationPullResult{}, nil
 		}
 		var out, stderr bytes.Buffer
 		code := runWithCommandDependencies(t.Context(), []string{"down"}, strings.NewReader(input), &out, &stderr, deps)
-		if code != 0 || !strings.Contains(out.String(), "NOT rolled back") || !strings.Contains(out.String(), "saved device keys remain") {
+		if code != 0 || !stopped || strings.Contains(out.String(), "[y/N]") || !strings.Contains(out.String(), "NOT rolled back") || !strings.Contains(out.String(), "saved device keys remain") {
 			t.Fatalf("code=%d %s %s", code, &out, &stderr)
 		}
 	}
@@ -117,9 +124,9 @@ func TestGuideReusesAnExplicitlySelectedExistingProfile(t *testing.T) {
 		t.Fatal("guide attempted to overwrite an existing profile")
 		return sandbox.ProjectInitResult{}, nil
 	}
-	options := sandbox.Options{ProjectDirectory: initial}
+	options := sandbox.Options{ProjectDirectory: existing}
 	var out, stderr bytes.Buffer
-	if !prepareFirstUse(t.Context(), &options, nil, false, false, strings.NewReader(existing+"\nn\ny\n"), &out, &stderr, deps) || options.ProjectDirectory != existing {
+	if !prepareFirstUse(t.Context(), &options, nil, false, false, strings.NewReader(""), &out, &stderr, deps) || options.ProjectDirectory != existing {
 		t.Fatalf("existing profile not reused: %+v %s %s", options, &out, &stderr)
 	}
 }
