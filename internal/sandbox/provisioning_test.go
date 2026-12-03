@@ -3,6 +3,7 @@ package sandbox
 import (
 	"bytes"
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -114,6 +115,54 @@ foreach ($autocrlf in @('true', 'false')) {
 		if err != nil || !bytes.Equal(got, patched) {
 			t.Fatalf("autocrlf=%s patched bytes = %q, error = %v", autocrlf, got, err)
 		}
+	}
+}
+
+func TestAndroidPublishedArchiveInWindowsPowerShell51(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows PowerShell 5.1 Android archive boundary")
+	}
+	powerShell, err := windowsPowerShellExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	payload := []byte{1, 2, 3}
+	path := filepath.Join(root, "payload.zip")
+	if err := os.WriteFile(path, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setup := provisioningPowerShellFunctionSetup(t, provisioningPowerShellFunctionSource{
+		path:  defaultProvisioningPath(t, stackProvisioningName),
+		names: []string{"ConvertFrom-StackAndroidRepository", "Get-StackAndroidArchiveSHA256"},
+	})
+	script := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+%s
+$repository = [xml]'<sdk-repository>
+  <remotePackage path="cmdline-tools;25.0"><channelRef ref="channel-1" /></remotePackage>
+  <remotePackage path="cmdline-tools;24.0"><channelRef ref="channel-0" /><archives><archive><host-os>windows</host-os><complete><size>3</size><checksum type="sha1">%x</checksum><url>commandlinetools-win-17093898_latest.zip</url></complete></archive></archives></remotePackage>
+  <remotePackage path="cmdline-tools;23.0"><channelRef ref="channel-0" /></remotePackage>
+</sdk-repository>'
+$release = ConvertFrom-StackAndroidRepository -Repository $repository
+if ($release.Version -cne '24.0' -or $release.Url -cne 'https://dl.google.com/android/repository/commandlinetools-win-17093898_latest.zip') { throw 'Wrong stable Android release selected.' }
+$payload = '%s'
+if ((Get-StackAndroidArchiveSHA256 -Path $payload -Release $release) -cne '%X') { throw 'Verified Android archive did not retain SHA-256 cache identity.' }
+[IO.File]::WriteAllBytes($payload, [byte[]]@(1,2,4))
+$failure = ''
+try { Get-StackAndroidArchiveSHA256 -Path $payload -Release $release | Out-Null } catch { $failure = $_.Exception.Message }
+if ($failure -notlike '*checksum differs*') { throw "Changed Android bytes were not rejected for their checksum: $failure" }
+[IO.File]::WriteAllBytes($payload, [byte[]]@(1,2))
+$failure = ''
+try { Get-StackAndroidArchiveSHA256 -Path $payload -Release $release | Out-Null } catch { $failure = $_.Exception.Message }
+if ($failure -notlike '*size differs*') { throw "Truncated Android payload was not rejected for its size: $failure" }
+`, setup, sha1.Sum(payload), strings.ReplaceAll(path, "'", "''"), sha256.Sum256(payload))
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	command := hiddenCommandContext(ctx, powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("Android published archive regression: %v: %s", err, output)
 	}
 }
 

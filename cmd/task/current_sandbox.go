@@ -137,7 +137,7 @@ func currentSandboxProvisioningPreflight(ctx context.Context, stdout, stderr io.
 	}
 	preflightContext, cancel := context.WithTimeout(ctx, currentSandboxPreflightTimeout)
 	defer cancel()
-	pattern := "^(TestAudioGridderReleaseManifestBindsSourceAndInstalledFilesInWindowsPowerShell51|TestCurrentProvisioningInputParsersInWindowsPowerShell51|TestCurrentSandboxProvisioningPreflight)$"
+	pattern := "^(TestAudioGridderReleaseManifestBindsSourceAndInstalledFilesInWindowsPowerShell51|TestAndroidPublishedArchiveInWindowsPowerShell51|TestCurrentProvisioningInputParsersInWindowsPowerShell51|TestCurrentSandboxProvisioningPreflight)$"
 	command := hiddenCommandContext(preflightContext, "go", "test", "./internal/sandbox", "-run", pattern, "-count=1", "-timeout", "40s", "-v")
 	command.Env = currentSandboxPreflightTestEnvironment()
 	command.Stdout = stdout

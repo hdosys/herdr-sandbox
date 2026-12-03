@@ -575,7 +575,14 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - It then validates the publisher root and compiles and runs one Java class.
 - No additional compiler or JDK provider, package registry, project mutation, compatibility family, or Java build-system stack is introduced.
 - The same direct stack owner exposes `Install-AndroidStack`, and the planner gives it one `android` identity.
-- The stack resolves Google's current stable Windows Command-line Tools plus published SHA-256 and reuses the current stable Microsoft OpenJDK family, validates exact safe archive and package identities, requires Google Authenticode on `android.exe`, and installs below app-owned tool roots.
+- The stack selects the highest stable Windows Command-line Tools revision from
+  Google's HTTPS SDK repository XML, verifies the published SHA-1 and byte length,
+  then derives SHA-256 for the unchanged shared cache/copy contract. It downloads
+  the selected archive once and removes the temporary input after use. This uses
+  Google's available checksum rather than requiring an absent website SHA-256.
+  It reuses the current stable Microsoft OpenJDK family, validates exact safe
+  archive and package identities, requires Google Authenticode on `android.exe`,
+  and installs below app-owned tool roots.
 - It persists `ANDROID_HOME`, guest-local `ANDROID_USER_HOME`, and the shared verified JDK as `ANDROID_JAVA_HOME`.
 - The signed CLI installs latest-stable Platform Tools when absent.
 - Retained provisioning does not rerun that crash-prone package operation when the existing safe tree, source metadata, ADB version, and wireless `pair`/`connect` commands verify exactly; malformed or incomplete state fails closed.

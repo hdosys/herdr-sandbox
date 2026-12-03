@@ -9,6 +9,9 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Changed
 
+- Android provisioning resolves current stable command-line tools from Google's
+  SDK repository and verifies its published checksum and size without depending
+  on the download website's presentation or an unavailable checksum type.
 - Oracle provisioning applies its verified patch with package-owned LF line endings,
   independently of Windows Git defaults or later user-configuration imports.
 - HyperFrames provisioning accepts the package's complete Node.js version range

@@ -1420,7 +1420,8 @@ function Install-StackAndroidDirectArchive {
         [string]$ArchiveRoot,
         [Parameter(Mandatory = $true)]
         [string[]]$RequiredRelativePaths,
-        [string]$SignedRelativePath = ''
+        [string]$SignedRelativePath = '',
+        [string]$ResolvedDirectPayloadPath = ''
     )
 
     $cacheOwner = Get-ProvisioningPath 'cache'
@@ -1459,7 +1460,11 @@ function Install-StackAndroidDirectArchive {
         } else {
             Write-Output "$Role package cache miss: $($Metadata.Version)"
             if ($null -ne $global:HerdrSandboxPreparedInputs) { throw "$Role materialized archive is missing or invalid." }
-            Get-ProvisioningDirectPackage -Role $Role -Metadata $Metadata -GuestPayloadPath $guestPayload
+            if (-not [string]::IsNullOrWhiteSpace($ResolvedDirectPayloadPath)) {
+                Copy-ProvisioningPackageToGuest -Source $ResolvedDirectPayloadPath -Destination $guestPayload -ExpectedSHA256 $Metadata.Sha256
+            } else {
+                Get-ProvisioningDirectPackage -Role $Role -Metadata $Metadata -GuestPayloadPath $guestPayload
+            }
         }
 
         $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
@@ -1569,45 +1574,68 @@ function ConvertFrom-StackJavaReleaseVersion {
     return [string]$matches[0].Groups['version'].Value
 }
 
+function ConvertFrom-StackAndroidRepository {
+    param([Parameter(Mandatory = $true)][xml]$Repository)
+
+    $stable = @($Repository.'sdk-repository'.remotePackage | Where-Object {
+            [string]$_.path -match '^cmdline-tools;\d+\.\d+$' -and [string]$_.channelRef.ref -ceq 'channel-0'
+        } | Sort-Object { [version](([string]$_.path).Substring('cmdline-tools;'.Length)) } -Descending)
+    if ($stable.Count -eq 0) { throw 'Android repository contains no stable command-line tools revision.' }
+    $selected = @($stable | Where-Object { [string]$_.path -ceq [string]$stable[0].path })
+    if ($selected.Count -ne 1) { throw 'Android stable command-line tools revision is ambiguous.' }
+    $archives = @($selected[0].archives.archive | Where-Object { [string]$_.'host-os' -ceq 'windows' })
+    if ($archives.Count -ne 1) { throw 'Android stable revision does not contain one Windows archive.' }
+    $archive = $archives[0].complete
+    $name = [string]$archive.url
+    $sha1 = ([string]$archive.checksum.'#text').ToUpperInvariant()
+    if ($name -cnotmatch '^commandlinetools-win-\d+_latest\.zip$' -or
+        [string]$archive.checksum.type -cne 'sha1' -or $sha1 -cnotmatch '^[A-F0-9]{40}$' -or [long]$archive.size -le 0) {
+        throw 'Android published archive identity, size or checksum is invalid.'
+    }
+    return [pscustomobject]@{
+        Version = ([string]$selected[0].path).Substring('cmdline-tools;'.Length)
+        Url = "https://dl.google.com/android/repository/$name"
+        Size = [long]$archive.size
+        Sha1 = $sha1
+    }
+}
+
+function Get-StackAndroidArchiveSHA256 {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][object]$Release)
+
+    if ((Get-Item -LiteralPath $Path).Length -ne $Release.Size) { throw 'Android downloaded archive size differs from the published size.' }
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA1).Hash -cne $Release.Sha1) { throw 'Android downloaded archive checksum differs from the published SHA-1.' }
+    # Google's repository owns admission. SHA-256 binds subsequent cache copies.
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
+}
+
 function Install-AndroidStack {
     [CmdletBinding()]
     param()
 
     if (-not (Test-ProvisioningDependencyReady 'Java')) { Install-JavaStack }
     Invoke-ProvisioningStackStep -Name 'Android' -Requires @('Java') -Action {
+    $resolvedAndroidPayload = ''
+    try {
     $androidCLIMetadata = Get-ProvisioningPreparedMetadata -Id 'Google.AndroidCommandLineTools' -Architecture 'x64' -InstallerType 'zip'
     if ($null -ne $androidCLIMetadata) { $androidCLIRevision = [string]$androidCLIMetadata.Version }
     else {
-    $downloadPageURI = 'https://developer.android.com/studio'
-    $downloadPage = Get-StackWebResponseText -Response (Invoke-WebRequest -Uri $downloadPageURI -UseBasicParsing)
-    $windowsRows = @([regex]::Matches($downloadPage,
-            '<tr>\s*<td>Windows</td>.*?>(?<name>commandlinetools-win-(?<build>\d+)_latest\.zip)</button>.*?<td>(?<sha>[A-Fa-f0-9]{64})</td>\s*</tr>',
-            [Text.RegularExpressions.RegexOptions]::Singleline))
-    if ($windowsRows.Count -ne 1) {
-        throw 'Android stable download page did not resolve one Windows command-line tools archive.'
-    }
-    $androidCLIFileName = [string]$windowsRows[0].Groups['name'].Value
-    $androidCLISHA256 = [string]$windowsRows[0].Groups['sha'].Value.ToUpperInvariant()
     $repositoryURI = 'https://dl.google.com/android/repository/repository2-3.xml'
-    $repository = [xml](Get-StackWebResponseText -Response (Invoke-WebRequest -Uri $repositoryURI -UseBasicParsing))
-    $stablePackages = @($repository.'sdk-repository'.remotePackage | Where-Object {
-            [string]$_.path -match '^cmdline-tools;\d+\.\d+$' -and
-            [string]$_.channelRef.ref -ceq 'channel-0' -and
-            @($_.archives.archive | Where-Object {
-                    [string]$_.'host-os' -ceq 'windows' -and [string]$_.complete.url -ceq $androidCLIFileName
-                }).Count -eq 1
-        })
-    if ($stablePackages.Count -ne 1) {
-        throw 'Android stable archive does not map to one published command-line tools revision.'
-    }
-    $androidCLIRevision = ([string]$stablePackages[0].path).Substring('cmdline-tools;'.Length)
+    $repository = [xml](Get-StackWebResponseText -Response (Invoke-WebRequest -Uri $repositoryURI -UseBasicParsing -TimeoutSec 60))
+    $androidRelease = ConvertFrom-StackAndroidRepository -Repository $repository
+    $androidCLIRevision = $androidRelease.Version
+    $resolvedAndroidPayload = Join-Path $env:TEMP ('android-command-line-tools-' + [Guid]::NewGuid().ToString('N') + '.zip')
+    Write-ProvisioningProgress -Message "Android Command-line Tools $androidCLIRevision download"
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $androidRelease.Url -UseBasicParsing -OutFile $resolvedAndroidPayload -TimeoutSec 300
+    $androidCLISHA256 = Get-StackAndroidArchiveSHA256 -Path $resolvedAndroidPayload -Release $androidRelease
     $androidCLIMetadata = [pscustomobject]@{
         Id = 'Google.AndroidCommandLineTools'
         Version = $androidCLIRevision
         Architecture = 'x64'
         InstallerType = 'zip'
         Scope = ''
-        Url = "https://dl.google.com/android/repository/$androidCLIFileName"
+        Url = $androidRelease.Url
         Sha256 = $androidCLISHA256
         PayloadName = 'payload.zip'
     }
@@ -1652,7 +1680,7 @@ function Install-AndroidStack {
     Install-StackAndroidDirectArchive -Role 'Android SDK Command-line Tools' -Metadata $androidCLIMetadata `
         -Destination $androidCLIRoot -ArchiveRoot 'cmdline-tools' `
         -RequiredRelativePaths @('source.properties', 'bin\android.exe', 'bin\sdkmanager.bat',
-            'lib\sdk-common\tools.sdk-common.jar') -SignedRelativePath 'bin\android.exe'
+            'lib\sdk-common\tools.sdk-common.jar') -SignedRelativePath 'bin\android.exe' -ResolvedDirectPayloadPath $resolvedAndroidPayload
     Install-StackAndroidDirectArchive -Role 'Android Platform Tools' -Metadata $platformToolsMetadata `
         -Destination $platformTools -ArchiveRoot 'platform-tools' `
         -RequiredRelativePaths @('adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'source.properties') `
@@ -1700,6 +1728,11 @@ function Install-AndroidStack {
         }
     }
     Write-Output "Android ready: Command-line Tools $androidCLIRevision, Platform Tools $platformToolsVersion, Microsoft OpenJDK $jdkVersion"
+    } finally {
+        if (-not [string]::IsNullOrWhiteSpace($resolvedAndroidPayload) -and (Test-Path -LiteralPath $resolvedAndroidPayload)) {
+            Remove-Item -LiteralPath $resolvedAndroidPayload -Force
+        }
+    }
     }
 }
 
