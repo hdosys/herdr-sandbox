@@ -496,11 +496,14 @@ Herdr Sandbox is pre-1.0 and makes no backward-compatibility promise.
 - A custom project-profile failure names its workspace and
   `.herdr-sandbox\provision.ps1` owner before preserving the original PowerShell
   cause.
-- Reliable, successful provisioning is the primary product goal. Validation uses
-  the checksums and integrity metadata the authoritative publisher actually
-  provides; absence of a particular checksum algorithm is not by itself a reason
-  to block a supported package. Choose proportionate validation at the existing
-  package owner. A checksum mismatch, unsafe payload or unknown source still fails.
+- Successful provisioning into a usable development Sandbox is the highest product
+  priority. Apply reasonable security with the strongest practical checks available
+  from the authoritative publisher, rather than inventing prerequisites it does not
+  provide. Missing supplementary checks, diagnostic version metadata or a preferred
+  checksum type must not block an otherwise usable supported package. Use the
+  available publisher integrity evidence and real capability checks, report any
+  material remaining uncertainty, and continue. Proven corruption, unsafe payloads
+  or paths, untrusted sources and failed required capabilities still fail.
 - Provisioning resolves current stable versions when a selected step must run,
   unless `user.ps1`, a project profile, or package configuration selects an exact
   version. Initial continuation and retained `sandbox refresh` preserve successful

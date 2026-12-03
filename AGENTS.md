@@ -162,6 +162,12 @@ in the global OpenCode configuration, not this repository.
 
 ## Verification
 
+Protecting the user's time is the highest workflow priority. Optimize for a
+verified usable Sandbox, not an early installer handoff. Never use the user's
+manual provisioning as the first correctness check. Make proportionate decisions
+under `PRODUCT.md`'s provisioning priority instead of inventing unavailable
+validation prerequisites or asking the user to resolve routine engineering trade-offs.
+
 Use repository-owned tasks and the smallest ladder covering the change:
 
 For provisioning changes, the agent must run the affected real production path
