@@ -1095,7 +1095,9 @@ go run ./cmd/task native-all-stacks
 - `verify-integration` adds external PowerShell and Git behavior for nightly or
   explicitly requested assurance.
 - `package VERSION` requires clean committed source and builds only the canonical
-  local installer plus its provenance sidecar. `package VERSION --release`
+  local installer plus its provenance sidecar. Its output is explicitly unverified;
+  the full current-guest gate below must pass before installer handoff.
+  `package VERSION --release`
   builds the public versioned installer and ZIP pair for release automation.
 - `release VERSION` accepts only a clean committed checkout contained in its
   configured upstream. It validates the matching changelog section, confirms the
@@ -1109,7 +1111,10 @@ go run ./cmd/task native-all-stacks
 - Run `native-current-sandbox` **from the repository inside the running Sandbox**,
   not on the host, with clean source and the matching canonical installer plus
   JSON sidecar from `package`. Its result identifies that installer's SHA-256 and
-  source revision; changed inputs invalidate acceptance. Without arguments it
+  source revision; changed inputs invalidate acceptance. A guest terminal or the
+  existing verified SSH connection can run it without an independent agent session.
+  Only a successful full run emits the provisioning-verified installer result.
+  Without arguments it
   replays Base and the canonical `all`
   stack selection plus the project-specific compositions, then checks the
   REAPER-to-AudioGridder connection. Add `--stack NAME` to check one existing

@@ -100,6 +100,9 @@ func nativeCurrentSandbox(ctx context.Context, stdout, stderr io.Writer) (result
 			Boundaries: []string{"base-and-default-packages", "all-init-stacks", "handy-and-herdr", "audio-reaper-connection", "preserved-ssh-and-herdr"},
 		}, evidence.InstallerSHA256, evidence.Identity.Revision}
 		resultErr = errors.Join(resultErr, json.NewEncoder(stdout).Encode(report))
+		if resultErr == nil {
+			resultErr = writeArtifactEvidenceWithHash(stdout, "provisioning-verified-local-installer", canonicalLocalInstallerPath("."), evidence.InstallerSHA256)
+		}
 	}()
 	if err := currentSandboxProvisioningPreflight(ctx, stdout, stderr); err != nil {
 		return err
@@ -233,7 +236,7 @@ func nativeCurrentSandboxProvisioning(ctx context.Context, stdout, stderr io.Wri
 		return err
 	}
 
-	command := hiddenCommandContext(ctx, "go", "test", "./internal/sandbox", "-run", "^TestCurrentSandboxProvisioning$", "-count=1", "-timeout", "40m", "-v")
+	command := hiddenCommandContext(ctx, "go", "test", "./internal/sandbox", "-run", "^(TestCurrentSandboxProvisioning|TestOracleResearchPatchPreservesLFInWindowsPowerShell51)$", "-count=1", "-timeout", "40m", "-v")
 	command.Env = currentSandboxTestEnvironment(payloadDirectory)
 	command.Stdout = stdout
 	command.Stderr = stderr

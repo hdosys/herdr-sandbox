@@ -131,7 +131,8 @@ func packageLocalInstaller(ctx context.Context, version releaseVersion, identity
 	if err := replaceGeneratedFile(evidencePath, filepath.Join(filepath.Dir(canonical), canonicalLocalEvidenceName)); err != nil {
 		return fmt.Errorf("publish local installer evidence: %w", err)
 	}
-	return writeArtifactEvidenceWithHash(stdout, "local-installer", canonical, evidence.InstallerSHA256)
+	fmt.Fprintln(stdout, "Internal candidate built, NOT verified for handoff. Run native-current-sandbox in the existing guest before delivering this installer.")
+	return writeArtifactEvidenceWithHash(stdout, "unverified-local-installer", canonical, evidence.InstallerSHA256)
 }
 
 func packageReleaseArtifacts(ctx context.Context, version releaseVersion, identity buildIdentity, stdout, stderr io.Writer) (resultErr error) {

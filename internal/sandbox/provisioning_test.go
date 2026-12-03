@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFindProjectProvisioningUsesNearestAncestor(t *testing.T) {
@@ -46,6 +48,72 @@ func TestFindProjectProvisioningUsesNearestAncestor(t *testing.T) {
 	}
 	if !found || gotRoot != project || gotScript != innerScript {
 		t.Fatalf("project = %q, script = %q", gotRoot, gotScript)
+	}
+}
+
+func TestOracleResearchPatchPreservesLFInWindowsPowerShell51(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows PowerShell 5.1 Oracle package patch boundary")
+	}
+	powerShell, err := windowsPowerShellExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := exec.LookPath("node.exe")
+	if err != nil {
+		t.Fatal("Oracle patch regression requires Node.js:", err)
+	}
+	root := t.TempDir()
+	original := []byte("export const effort = 'medium';\n")
+	patched := []byte("export const effort = 'pro';\n")
+	patch := "--- a/fixture.mjs\n+++ b/fixture.mjs\n@@ -1 +1 @@\n-export const effort = 'medium';\n+export const effort = 'pro';\n"
+	patchPath := filepath.Join(root, "oracle.patch")
+	if err := os.WriteFile(patchPath, []byte(patch), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, autocrlf := range []string{"true", "false"} {
+		packageRoot := filepath.Join(root, autocrlf)
+		if err := os.Mkdir(packageRoot, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(packageRoot, "fixture.mjs"), original, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "git-"+autocrlf), []byte("[core]\n\tautocrlf = "+autocrlf+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	base := defaultProvisioningPath(t, baseProvisioningName)
+	processSource := filepath.Join(filepath.Dir(base), "..", "internal", "sandbox", "assets", provisioningProcessName)
+	setup := provisioningPowerShellFunctionSetup(t, provisioningPowerShellFunctionSource{
+		path: defaultProvisioningPath(t, stackProvisioningName), names: []string{"Set-OracleResearchPatch"},
+	})
+	quote := func(value string) string { return strings.ReplaceAll(value, "'", "''") }
+	script := fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+$env:HERDR_SANDBOX_STATUS_DIRECTORY = ''
+. '%s' -Phase Library -ProcessOwnerPath '%s'
+%s
+$manifest = [pscustomobject]@{ files = [pscustomobject]@{ 'fixture.mjs' = [pscustomobject]@{ original = '%X'; patched = '%X' } } }
+foreach ($autocrlf in @('true', 'false')) {
+    $env:GIT_CONFIG_GLOBAL = Join-Path '%s' ('git-' + $autocrlf)
+    Set-OracleResearchPatch -PackageRoot (Join-Path '%s' $autocrlf) -Manifest $manifest -PatchPath '%s' -Node '%s'
+}
+`, quote(base), quote(processSource), setup, sha256.Sum256(original), sha256.Sum256(patched), quote(root), quote(root), quote(patchPath), quote(node))
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	command := hiddenCommandContext(ctx, powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePowerShell(script))
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("fresh Oracle package patch regression: %v: %s", err, output)
+	}
+	for _, autocrlf := range []string{"true", "false"} {
+		got, err := os.ReadFile(filepath.Join(root, autocrlf, "fixture.mjs"))
+		if err != nil || !bytes.Equal(got, patched) {
+			t.Fatalf("autocrlf=%s patched bytes = %q, error = %v", autocrlf, got, err)
+		}
 	}
 }
 

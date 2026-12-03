@@ -911,7 +911,14 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
   and current-guest boundaries. The Development runner collects both required and
   optional failures from production Base and rejects either, without changing
   production's permitted optional degradation. It loads no completion checkpoints.
-  `AGENTS.md` owns mandatory asynchronous candidate verification and result routing.
+  The same gate also runs the fast Oracle patch regression on pristine disposable
+  LF inputs with effective Git autocrlf true and false, using the actual patch
+  owner, Git and Node. Retained installed files cannot skip this check; user Git
+  configuration is not changed.
+  `package` labels its output `unverified-local-installer`; only the full successful
+  task, after terminal source/digest revalidation, emits
+  `provisioning-verified-local-installer`. `AGENTS.md` owns pre-handoff execution
+  and result routing. Neither a separate agent nor `HERDR_ENV` gates execution.
   This proves in-place provisioning of the candidate's source, not a clean-machine
   installation, installer lifecycle, authenticated application workflow or physical
   device behavior. Optional model integration requires the existing explicit

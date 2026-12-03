@@ -188,28 +188,39 @@ native verification back to the user as the next action.
 
 Every newly delivered canonical Sandbox installer requires full current-guest
 provisioning acceptance, including ordinary application changes, not just edits
-to provisioning scripts. Report the installer immediately as a candidate, then
-start `go run ./cmd/task native-current-sandbox` without `--stack` in an independent
-Herdr OpenCode session using the existing asynchronous-result contract. The user
-need not wait for this long check before receiving a response. Acceptance remains
-pending until that session returns the terminal result for the exact installer
-SHA-256 and source revision and the builder reconciles it. A focused stack check,
-build, successful retry, retained completion marker or older passing candidate
-does not replace this full gate. No deferred/nightly queue substitutes for starting
-the authorized check. Missing access or a conflicting provisioning run is an
-explicit blocker, never a pass or an unstarted promise of background work.
+to provisioning scripts. This repository overrides artifact-first handoff:
+build the candidate internally, then complete
+`go run ./cmd/task native-current-sandbox` without `--stack` before giving the
+user an installer path, download link, or instruction to test it. A build alone
+is explicitly unverified, not user-testable delivery. The builder owns this gate
+in the current task. Run it directly in the guest or through the existing verified
+SSH connection; `HERDR_ENV`, another agent, or an independent Herdr session is
+not a prerequisite. Independent execution may use the existing asynchronous
+result contract, but acceptance remains pending until its exact installer SHA-256
+and source revision are reconciled. A focused stack check, build, successful retry,
+retained completion marker or older passing candidate never replaces the full gate.
+Missing access or conflicting provisioning stops delivery, not verification scope.
+Do not hand the required check to the user or a deferred/nightly queue.
 
 Use a clean frozen checkout with the matching canonical installer and sidecar.
 The full task validates their source and digest before and after execution and
 reports revision-bound acceptance. Only one provisioning check may mutate the
 current guest at a time; worktrees do not isolate installed tools or machine state.
-The assigned session preserves SSH, Herdr and the ready guest, diagnoses and fixes
-demonstrated in-scope failures through the normal delivery path, and returns one
-terminal result to the requesting session. Relevant fixes require a replacement
+The executing owner preserves SSH, Herdr and the ready guest, diagnoses and fixes
+demonstrated in-scope failures through the normal delivery path, and reports one
+terminal result. Relevant fixes require a replacement
 installer and affected acceptance on its source. A later successful attempt alone
 does not establish the original failure's cause. Keep failure evidence and state
 any still-unknown cause explicitly. Fresh-empty-guest reproduction and installed
 installer lifecycle checks remain separate explicitly authorized boundaries.
+
+Native tests must exercise the changed production inputs and capability checks,
+not only an already-patched or completed installation. For a demonstrated fresh
+versus retained environment difference, add the smallest isolated regression at
+the existing test owner and prove rejection of the old behavior. Keep the guest's
+real configuration intact; test-specific process environment and disposable inputs
+may model the relevant default without reinstalling unrelated tools. A passing
+retry never replaces this causal regression evidence.
 
 When responding to an incomplete real setup, inspect its existing status first.
 After the affected guest-local check, use the existing bounded
@@ -262,9 +273,9 @@ their real script scopes and atomic state publication are normal iteration gates
 not deferred external-integration coverage. `go run ./cmd/task test-integration` and
 `go run ./cmd/task verify-integration` own external PowerShell/Git execution and
 the full nightly or explicitly requested assurance matrix. The full
-`native-current-sandbox` full gate is mandatory asynchronously after each delivered
-installer as specified above; it is not a synchronous prerequisite of `build` or
-`package`. The `package-current-sandbox` installed-lifecycle gate remains explicitly
+`native-current-sandbox` gate is mandatory before installer handoff as specified
+above; it is not a prerequisite of the internal `build` or `package` command.
+The `package-current-sandbox` installed-lifecycle gate remains explicitly
 requested only. Focused guest-local stack checks remain available for diagnosis,
 without unrelated stacks or a complete reinstall as their prerequisites. Unit
 tests do not replace native evidence.
@@ -280,16 +291,15 @@ immediately before that boundary. It never installs, updates, or replaces a tool
 and does not replace installed or native
 acceptance.
 
-For installer work, `go run ./cmd/task package VERSION` owns the early
-user-testable candidate at `build/dist/herdr-sandbox_setup.exe` and its required
+For installer work, `go run ./cmd/task package VERSION` owns the internal
+candidate at `build/dist/herdr-sandbox_setup.exe` and its required
 `build/dist/herdr-sandbox_setup.json` provenance sidecar; it is the only
 routine local installable artifact. `go run ./cmd/task package VERSION --release`
 is reserved for the exact versioned ZIP and installer release pair. Run the local
-package task before `package-current-sandbox` and immediately report the canonical
-installer path, content hash, build time, and status `candidate;
-user acceptance pending`. Do not delay that handoff for documentation,
-repository administration, private queue routing, or cleanup, and do not describe
-the candidate as accepted. Never run `package-current-sandbox` from a dirty or
+package task before native acceptance or `package-current-sandbox`. Report the
+canonical installer path, content hash, source and completed provisioning evidence
+only after the full current-guest gate passes. User testing is additional feedback,
+not the first provisioning check. Never run `package-current-sandbox` from a dirty or
 pre-commit checkout. Build the candidate from clean committed source, complete
 the focused gates and push. The installed gate reuses that exact candidate and
 its original identity, validates source and hashes, and builds only the distinct
