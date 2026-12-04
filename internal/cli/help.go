@@ -3,7 +3,7 @@ package cli
 func scopedUsage(command string) string {
 	switch command {
 	case "up":
-		return "Usage: sandbox up [--project PATH] [--stack NAME]... [--remote-access] [--yes] [--memory-mb MB] [--timeout DURATION] [--no-attach]\nFirst use guides project/tool selection. Existing profiles are never overwritten.\nInitial setup resumes; an already usable environment opens without updates, even after a failed refresh.\nStacks: " + stackSelectionHelp + "\nFor intentional installer testing: sandbox up --provisioning installer --installer FILE --no-attach\n"
+		return "Usage: sandbox up [--project PATH] [--stack NAME]... [--remote-access] [--yes] [--memory-mb MB] [--timeout DURATION] [--no-attach]\nFirst use guides project/tool selection. Existing profiles are never overwritten.\nExplicit --stack selections add tools for this run, including in an existing environment; --stack all selects every generic stack.\nWithout --stack, initial setup resumes; an already usable environment opens without updates, even after a failed refresh.\nStacks: " + stackSelectionHelp + "\nFor intentional installer testing: sandbox up --provisioning installer --installer FILE --no-attach\n"
 	case "refresh":
 		return "Usage: sandbox refresh [--project PATH] [--timeout DURATION]\nExplicitly update the running environment without attaching. Reuse successful unchanged steps.\nA changed fixed mapping requires an explicit new startup; refresh never silently discards the guest.\n"
 	case "remote":

@@ -129,6 +129,12 @@ The current product contract is:
   host configuration or provisioning. Incomplete initial `setup` still resumes.
   Fixed mappings must still match before a provisioning operation;
   `up` never replaces the guest automatically.
+- `sandbox up --stack all` explicitly provisions every generic stack even when a
+  project profile already exists or the current guest is ready. Repeated `--stack`
+  selects individual stacks using the same catalog as `init`. With an existing
+  profile these are additional selections for this run, not edits to that profile.
+  Completed unchanged steps remain reusable. Without `--stack`, the ordinary
+  ready-environment open behavior remains unchanged.
 - Windows PowerShell 5.1 provisions selected tools and verifies their integrity, ownership, and real capabilities. Omitted external-tool versions resolve to current stable releases; explicit project versions remain exact.
 - Herdr Sandbox is pre-1.0. Only the latest published release is supported, breaking changes may occur, and no backward-compatibility promise applies.
 

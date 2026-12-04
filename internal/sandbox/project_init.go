@@ -248,6 +248,15 @@ func renderProjectProvisioningProfile(stacks []projectStack) ([]byte, error) {
 		"Set-StrictMode -Version 2.0",
 		"",
 	}
+	calls, err := renderStackCalls(stacks, true)
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte(strings.Join(lines, "\n")+"\n"), calls...), nil
+}
+
+func renderStackCalls(stacks []projectStack, project bool) ([]byte, error) {
+	var lines []string
 	for _, stack := range stacks {
 		var call string
 		switch stack {
@@ -298,7 +307,40 @@ func renderProjectProvisioningProfile(stacks []projectStack) ([]byte, error) {
 		default:
 			return nil, fmt.Errorf("stack %q cannot be rendered by project init", stack)
 		}
+		if !project {
+			if stack == stackHandyPreset || stack == stackHerdrPreset {
+				return nil, fmt.Errorf("stack %q requires an active project; select its existing root with --project", stack)
+			}
+			call = strings.TrimSuffix(call, " -ProjectDirectory $ProjectDirectory")
+		}
 		lines = append(lines, call)
 	}
 	return []byte(strings.Join(lines, "\n") + "\n"), nil
+}
+
+// Add explicit CLI selections only to the disposable snapshot. Authored profiles
+// remain authoritative and are never rewritten to change a single run.
+func appendRequestedStackCalls(snapshotDirectory, projectsDirectory string, plan provisioningPlan) error {
+	if len(plan.RequestedStacks) == 0 {
+		return nil
+	}
+	path := filepath.Join(snapshotDirectory, userProvisioningName)
+	project := false
+	for _, workspace := range plan.Workspaces {
+		if workspace.Active && workspace.ProvisioningPath != "" {
+			path = filepath.Join(projectsDirectory, workspace.Name+".ps1")
+			project = true
+			break
+		}
+	}
+	calls, err := renderStackCalls(plan.RequestedStacks, project)
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("open requested stack snapshot: %w", err)
+	}
+	_, writeErr := file.Write(append([]byte("\n"), calls...))
+	return errors.Join(writeErr, file.Close())
 }

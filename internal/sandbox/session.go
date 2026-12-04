@@ -50,6 +50,7 @@ const guestFinalizationName = "finalize-provisioning.ps1"
 
 type Options struct {
 	ProjectDirectory      string
+	Stacks                []string
 	DataDirectory         string
 	MemoryMB              int
 	Timeout               time.Duration
@@ -217,6 +218,13 @@ func Up(ctx context.Context, options Options, hostHerdr HostHerdr) (result Conne
 	provisioning, err := resolveProvisioning(options.ProjectDirectory)
 	if err != nil {
 		return Connection{}, err
+	}
+	if len(options.Stacks) > 0 {
+		provisioning.RequestedStacks, _, err = normalizeProjectInitStacks(options.Stacks)
+		if err != nil {
+			return Connection{}, err
+		}
+		fmt.Fprintln(options.Output, "Additional stacks for this run:", strings.Join(options.Stacks, ", "))
 	}
 	provisioning.InstallerProvisioning = options.InstallerProvisioning
 	provisioning.InstallerPath = options.InstallerPath
@@ -766,6 +774,9 @@ func prepareProvisioningSnapshot(ctx context.Context, inspectionDirectory, snaps
 		if writeErr := os.WriteFile(filepath.Join(projectScriptsDirectory, name), data, 0o600); writeErr != nil {
 			return provisioningSnapshot{}, fmt.Errorf("write project provisioning snapshot %s: %w", name, writeErr)
 		}
+	}
+	if err := appendRequestedStackCalls(snapshotDirectory, projectScriptsDirectory, provisioning); err != nil {
+		return provisioningSnapshot{}, err
 	}
 	inspection, err := inspectProjectProvisioningPlan(ctx, inspectionDirectory, filepath.Join(snapshotDirectory, userProvisioningName), projectScriptsDirectory, provisioning.Workspaces)
 	if err != nil {

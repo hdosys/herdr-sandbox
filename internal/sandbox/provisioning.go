@@ -246,6 +246,7 @@ func encodeGuestWorkspaceManifest(workspaces []workspacePlan, activeWorkspace st
 }
 
 type provisioningPlan struct {
+	RequestedStacks         []projectStack
 	InstallerProvisioning   bool
 	InstallerPath           string
 	BaseScript              string

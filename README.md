@@ -561,7 +561,7 @@ and errors go to stderr.
 | Command | Behavior |
 | --- | --- |
 | `sandbox` | Shows a read-only overview and next actions. |
-| `sandbox up [--project PATH] [--stack NAME]... [--remote-access] [--yes] [--memory-mb MB] [--timeout DURATION] [--no-attach]` | Guides first setup, resumes incomplete initial setup, or opens a usable guest without updates. |
+| `sandbox up [--project PATH] [--stack NAME]... [--remote-access] [--yes] [--memory-mb MB] [--timeout DURATION] [--no-attach]` | Guides first setup, resumes incomplete initial setup, or opens a usable guest. Explicit `--stack all` provisions all generic stacks, also with an existing profile or running guest, without overwriting profiles. Without `--stack`, opening a usable guest performs no updates. |
 | `sandbox refresh [--project PATH] [--timeout DURATION]` | Updates only an existing app-owned guest, reusing successful unchanged steps, without attaching. |
 | `sandbox remote [--qr]` | Lists devices and connection details, with a plain menu on interactive input. `--qr` shows a connection QR without opening the menu. See device subcommands above. |
 | `sandbox status [--verbose]` | Read-only guest usability and latest setup result. `--verbose` adds diagnostics. Returns zero only for `ready`. |

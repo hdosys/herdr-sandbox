@@ -343,7 +343,7 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 	options := sandbox.DefaultOptions()
 	options.Refresh = args[0] == "refresh"
 	noAttach := options.Refresh
-	var initialStacks stackSelections
+	var selectedStacks stackSelections
 	var remoteAccess, yes bool
 	provisioningMode := "normal"
 	flags := flag.NewFlagSet("sandbox "+args[0], flag.ContinueOnError)
@@ -352,7 +352,7 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 	flags.DurationVar(&options.Timeout, "timeout", options.Timeout, "launch-to-terminal-ready timeout (default 4h)")
 	flags.BoolVar(&noAttach, "no-attach", noAttach, "leave the Sandbox ready without opening Herdr")
 	flags.StringVar(&options.ProjectDirectory, "project", "", "exact project directory for setup")
-	flags.Var(&initialStacks, "stack", "stack for a new project profile; repeat for several stacks")
+	flags.Var(&selectedStacks, "stack", "stack to provision, including with an existing profile; repeat for several stacks")
 	flags.BoolVar(&remoteAccess, "remote-access", false, "enable Tailscale during initial configuration")
 	flags.BoolVar(&yes, "yes", false, "skip the optional remote-access question during guided project selection")
 	flags.StringVar(&provisioningMode, "provisioning", "normal", "normal or installer")
@@ -393,6 +393,10 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 		return 2
 	}
 	options.InstallerProvisioning = provisioningMode == "installer"
+	if options.InstallerProvisioning && len(selectedStacks) > 0 {
+		fmt.Fprintln(stderr, "sandbox: --stack cannot change the selected installer's provisioning snapshot")
+		return 2
+	}
 	if options.InstallerProvisioning {
 		if options.InstallerPath == "" || options.Refresh {
 			fmt.Fprintln(stderr, "sandbox: installer provisioning requires --installer and a fresh run, not --refresh")
@@ -431,23 +435,25 @@ func runWithCommandDependencies(ctx context.Context, args []string, stdin io.Rea
 			return 1
 		}
 		if !options.Refresh && !status.NeedsInitialSetup() {
-			if memoryOverrideSet || options.ProjectDirectory != "" || len(initialStacks) > 0 || remoteAccess {
+			if memoryOverrideSet || options.ProjectDirectory != "" || remoteAccess {
 				fmt.Fprintln(stderr, "sandbox: the running environment was not changed. Use sandbox refresh for supported updates; fixed folder or memory changes require an explicit new startup.")
 				return 1
 			}
-			connection, err := dependencies.openReady(ctx, stdout, hostHerdr)
-			if err != nil {
-				fmt.Fprintln(stderr, "sandbox:", err)
-				return 1
+			if len(selectedStacks) == 0 {
+				connection, err := dependencies.openReady(ctx, stdout, hostHerdr)
+				if err != nil {
+					fmt.Fprintln(stderr, "sandbox:", err)
+					return 1
+				}
+				fmt.Fprintln(stdout, "Using the existing environment. No package queries or configuration refresh. Use `sandbox refresh` to update it.")
+				if noAttach {
+					fmt.Fprintln(stdout, "Next: sandbox attach")
+					return 0
+				}
+				return runAttach(ctx, connection, stdin, stdout, stderr, dependencies.attach)
 			}
-			fmt.Fprintln(stdout, "Using the existing environment. No package queries or configuration refresh. Use `sandbox refresh` to update it.")
-			if noAttach {
-				fmt.Fprintln(stdout, "Next: sandbox attach")
-				return 0
-			}
-			return runAttach(ctx, connection, stdin, stdout, stderr, dependencies.attach)
 		}
-		if !prepareFirstUse(ctx, &options, initialStacks, remoteAccess, yes, stdin, stdout, stderr, dependencies) {
+		if !prepareFirstUse(ctx, &options, selectedStacks, remoteAccess, yes, stdin, stdout, stderr, dependencies) {
 			return 1
 		}
 	}

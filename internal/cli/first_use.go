@@ -18,10 +18,7 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 		return false
 	}
 	if !selection.NeedsProject {
-		if len(stacks) > 0 {
-			fmt.Fprintln(stderr, "sandbox: a project is already selected; its profile was not overwritten")
-			return false
-		}
+		options.Stacks = stacks
 		if remote && !selection.RemoteEnabled {
 			_, saved, err := deps.changeRemote(ctx, sandbox.RemoteChange{Action: "enable"}, func(sandbox.RemoteSettings) bool {
 				return true
@@ -55,10 +52,6 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 	selection, err = deps.firstUse(selection.Directory)
 	if err != nil {
 		fmt.Fprintln(stderr, "sandbox: project selection was not changed:", err)
-		return false
-	}
-	if !selection.NeedsProject && len(stacks) > 0 {
-		fmt.Fprintln(stderr, "sandbox: the selected folder already has a profile; it was not overwritten")
 		return false
 	}
 	if deps.interactive(input) {
@@ -107,6 +100,7 @@ func prepareFirstUse(ctx context.Context, options *sandbox.Options, stacks []str
 		}
 		fmt.Fprintln(output, "Created project profile:", result.Path)
 	} else {
+		options.Stacks = stacks
 		fmt.Fprintln(output, "Using the existing project profile without changes.")
 	}
 	options.ProjectDirectory = selection.Directory

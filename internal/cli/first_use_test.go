@@ -150,3 +150,39 @@ func TestRefreshRejectsMissingOrUnownedGuestBeforeEffects(t *testing.T) {
 		}
 	}
 }
+
+func TestUpExplicitStacksProvisionsExistingProfile(t *testing.T) {
+	for _, state := range []string{sandbox.SessionStopped, sandbox.SessionReady} {
+		t.Run(state, func(t *testing.T) {
+			deps := defaultCommandDependencies()
+			deps.resolveHerdr = func(context.Context) (sandbox.HostHerdr, error) { return sandbox.HostHerdr{}, nil }
+			deps.inspect = func(context.Context) (sandbox.SessionStatus, error) { return sandbox.SessionStatus{State: state}, nil }
+			deps.firstUse = func(string) (sandbox.FirstUse, error) { return sandbox.FirstUse{Directory: `C:\Projects\demo`}, nil }
+			deps.initialize = func(string, []string) (sandbox.ProjectInitResult, error) {
+				t.Fatal("existing profile must not be overwritten")
+				return sandbox.ProjectInitResult{}, nil
+			}
+			deps.openReady = func(context.Context, io.Writer, sandbox.HostHerdr) (sandbox.Connection, error) {
+				t.Fatal("explicit stacks must provision, not just open")
+				return sandbox.Connection{}, nil
+			}
+			deps.cleanup = func(context.Context) (sandbox.CleanResult, error) { return sandbox.CleanResult{}, nil }
+			deps.pullHostConfigOnUp = func(context.Context) (sandbox.HostConfigurationPullResult, error) {
+				return sandbox.HostConfigurationPullResult{}, nil
+			}
+			provisioned := false
+			deps.up = func(_ context.Context, options sandbox.Options, _ sandbox.HostHerdr) (sandbox.Connection, error) {
+				if strings.Join(options.Stacks, ",") != "all" || options.Refresh {
+					t.Fatalf("lost stack selection or forced refresh: %+v", options)
+				}
+				provisioned = true
+				return sandbox.Connection{}, nil
+			}
+			var out, stderr bytes.Buffer
+			code := runWithCommandDependencies(t.Context(), []string{"up", "--stack", "all", "--no-attach"}, &bytes.Buffer{}, &out, &stderr, deps)
+			if code != 0 || !provisioned {
+				t.Fatalf("code=%d provisioned=%t: %s %s", code, provisioned, &out, &stderr)
+			}
+		})
+	}
+}

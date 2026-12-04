@@ -2,9 +2,11 @@ package sandbox
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -14,6 +16,54 @@ func normalizedProjectPlanError(err error) string {
 		return ""
 	}
 	return strings.Join(strings.Fields(err.Error()), " ")
+}
+
+func TestRequestedStacksReachSnapshotPlanWithoutChangingProfile(t *testing.T) {
+	requireExternalBoundaryTest(t, "Windows PowerShell requested-stack snapshot inspection")
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows PowerShell 5.1 AST regression")
+	}
+	for _, active := range []bool{false, true} {
+		t.Run(fmt.Sprint(active), func(t *testing.T) {
+			root, projects, project := t.TempDir(), t.TempDir(), t.TempDir()
+			original := filepath.Join(project, "profile.ps1")
+			contents := "param([string]$ProjectDirectory)\nInstall-GoStack -Version '1.26.5'\n"
+			writeTestFile(t, original, contents)
+			writeTestFile(t, filepath.Join(projects, "demo.ps1"), contents)
+			user := filepath.Join(root, userProvisioningName)
+			writeTestFile(t, user, userProvisioningContract+"\n")
+			stacks, _, err := normalizeProjectInitStacks([]string{"all"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := provisioningPlan{RequestedStacks: stacks, Workspaces: []workspacePlan{{Name: "demo", Active: active, HostDirectory: project, ProvisioningPath: original}}}
+			if err := appendRequestedStackCalls(root, projects, plan); err != nil {
+				t.Fatal(err)
+			}
+			inspection, err := inspectProjectProvisioningPlan(t.Context(), root, user, projects, plan.Workspaces)
+			if err != nil {
+				t.Fatal(err)
+			}
+			selected := inspection.UserStacks
+			if active {
+				selected = inspection.Workspaces[0].Stacks
+			}
+			for _, required := range []projectStack{stackAudio, stackAndroid, stackGo, stackOracle, stackRustMSVC, stackHyperFramesPreset, stackTradingView} {
+				if !slices.Contains(selected, required) {
+					t.Fatalf("missing %s in %v", required, selected)
+				}
+			}
+			for _, tool := range inspection.ToolVersions {
+				if tool.Tool == "GoLang.Go" && tool.Version != "1.26.5" {
+					t.Fatalf("lost project version: %+v", tool)
+				}
+			}
+			data, err := os.ReadFile(original)
+			if err != nil || string(data) != contents {
+				t.Fatalf("original changed: %s %v", data, err)
+			}
+		})
+	}
 }
 
 func TestInspectProjectProvisioningPlanUsesDirectCallsWithoutExecutingScripts(t *testing.T) {

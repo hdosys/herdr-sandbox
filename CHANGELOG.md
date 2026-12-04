@@ -9,6 +9,9 @@ represent failed tag attempts; this changelog does not recreate them.
 
 ### Changed
 
+- `sandbox up --stack all` provisions all generic stacks even with an existing
+  project profile or ready guest. Explicit stack selections supplement the current
+  run without overwriting existing profiles.
 - Android provisioning resolves current stable command-line tools from Google's
   SDK repository and verifies its published checksum and size without depending
   on the download website's presentation or an unavailable checksum type.
