@@ -92,6 +92,16 @@ func provisionSession(ctx context.Context, options Options, plan runPlan, ready 
 	if !wasReady || options.initialSetup {
 		kind, retry = operationKindSetup, "sandbox up"
 	}
+	if len(options.Stacks) > 0 {
+		// Use canonical labels, never interpolate unchecked CLI text into guidance.
+		_, labels, err := normalizeProjectInitStacks(options.Stacks)
+		if err != nil {
+			return Connection{}, err
+		}
+		for _, label := range labels {
+			retry += " --stack " + label
+		}
+	}
 	operation, err := startSessionOperation(plan.RunDirectory, plan.ID, kind,
 		"bootstrap", "Waiting for the SSH management connection.")
 	if err != nil {

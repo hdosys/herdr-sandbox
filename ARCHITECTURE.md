@@ -204,8 +204,10 @@ shell, and this finalization neither restarts SSH/Herdr nor changes firewall rul
 - Canonical round-trip validation keeps unknown XML or formatting drift fail-closed.
 - It snapshots current app-owned Base/Stacks, the user extension, each current project profile, and the current resolved package plan without changing the initial run input, reuses provisioning-plan inspection and host Visual Studio preparation, then streams one length/digest-bounded archive over the verified SSH connection.
 - Explicit CLI stack additions reuse the initializer's selection and call renderer.
-  Snapshot assembly appends them to the active project's snapshot, or the user
-  snapshot when no project is active. The normal plan parser resolves their tools,
+  Snapshot assembly runs the authored profile in a child scope, followed by the
+  additions, in the active project's snapshot or the user snapshot when no project
+  is active. A profile-local return cannot skip the additions. The normal plan
+  parser resolves their tools,
   explicit project versions, and native prerequisites. Authored profiles stay
   unchanged; there is no second persisted stack selection.
 - Guest PowerShell extracts it to app-owned staging, rejects reparse points, runs the same Base Development owner with mapped status progress so package additions/removals/version changes apply in place, removes staging, and returns one strict result.

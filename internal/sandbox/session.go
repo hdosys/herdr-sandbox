@@ -261,7 +261,7 @@ func Up(ctx context.Context, options Options, hostHerdr HostHerdr) (result Conne
 	}
 	options.resume = retained
 	options.initialSetup = sessionStatus.NeedsInitialSetup()
-	options.repairReady = options.resume && !options.Refresh && sessionStatus.Operation != nil && sessionStatus.State == SessionReady &&
+	options.repairReady = options.resume && !options.Refresh && len(options.Stacks) == 0 && sessionStatus.Operation != nil && sessionStatus.State == SessionReady &&
 		(sessionStatus.Operation.Phase == "development-incomplete" || sessionStatus.Operation.Phase == "optional-unavailable")
 	if retained {
 		if !canResumeSession(sessionStatus) {
@@ -775,7 +775,7 @@ func prepareProvisioningSnapshot(ctx context.Context, inspectionDirectory, snaps
 			return provisioningSnapshot{}, fmt.Errorf("write project provisioning snapshot %s: %w", name, writeErr)
 		}
 	}
-	if err := appendRequestedStackCalls(snapshotDirectory, projectScriptsDirectory, provisioning); err != nil {
+	if err := composeRequestedStackSnapshot(snapshotDirectory, projectScriptsDirectory, provisioning); err != nil {
 		return provisioningSnapshot{}, err
 	}
 	inspection, err := inspectProjectProvisioningPlan(ctx, inspectionDirectory, filepath.Join(snapshotDirectory, userProvisioningName), projectScriptsDirectory, provisioning.Workspaces)

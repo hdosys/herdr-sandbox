@@ -318,9 +318,9 @@ func renderStackCalls(stacks []projectStack, project bool) ([]byte, error) {
 	return []byte(strings.Join(lines, "\n") + "\n"), nil
 }
 
-// Add explicit CLI selections only to the disposable snapshot. Authored profiles
-// remain authoritative and are never rewritten to change a single run.
-func appendRequestedStackCalls(snapshotDirectory, projectsDirectory string, plan provisioningPlan) error {
+// Compose explicit CLI selections only into the disposable snapshot. The authored
+// profile runs in its own scope so a successful return cannot skip the additions.
+func composeRequestedStackSnapshot(snapshotDirectory, projectsDirectory string, plan provisioningPlan) error {
 	if len(plan.RequestedStacks) == 0 {
 		return nil
 	}
@@ -337,10 +337,18 @@ func appendRequestedStackCalls(snapshotDirectory, projectsDirectory string, plan
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	original, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("open requested stack snapshot: %w", err)
+		return fmt.Errorf("read requested stack snapshot: %w", err)
 	}
-	_, writeErr := file.Write(append([]byte("\n"), calls...))
-	return errors.Join(writeErr, file.Close())
+	header, invocation := "", ""
+	if project {
+		header = "param([string]$ProjectDirectory)\n"
+		invocation = " -ProjectDirectory $ProjectDirectory"
+	}
+	contents := header + "& {\n" + strings.TrimPrefix(string(original), "\ufeff") + "\n}" + invocation + "\n" + string(calls)
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		return fmt.Errorf("write requested stack snapshot: %w", err)
+	}
+	return nil
 }

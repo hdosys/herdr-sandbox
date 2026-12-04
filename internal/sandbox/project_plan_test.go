@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func normalizedProjectPlanError(err error) string {
@@ -37,7 +38,7 @@ func TestRequestedStacksReachSnapshotPlanWithoutChangingProfile(t *testing.T) {
 				t.Fatal(err)
 			}
 			plan := provisioningPlan{RequestedStacks: stacks, Workspaces: []workspacePlan{{Name: "demo", Active: active, HostDirectory: project, ProvisioningPath: original}}}
-			if err := appendRequestedStackCalls(root, projects, plan); err != nil {
+			if err := composeRequestedStackSnapshot(root, projects, plan); err != nil {
 				t.Fatal(err)
 			}
 			inspection, err := inspectProjectProvisioningPlan(t.Context(), root, user, projects, plan.Workspaces)
@@ -61,6 +62,46 @@ func TestRequestedStacksReachSnapshotPlanWithoutChangingProfile(t *testing.T) {
 			data, err := os.ReadFile(original)
 			if err != nil || string(data) != contents {
 				t.Fatalf("original changed: %s %v", data, err)
+			}
+		})
+	}
+}
+
+func TestRequestedStackSnapshotExecutesAfterProfileReturn(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows PowerShell 5.1 execution regression")
+	}
+	powerShell, err := windowsPowerShellExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, active := range []bool{false, true} {
+		t.Run(fmt.Sprint(active), func(t *testing.T) {
+			root, projects := t.TempDir(), t.TempDir()
+			path := filepath.Join(root, userProvisioningName)
+			original := "Write-Output 'profile-ran'\nreturn\n"
+			plan := provisioningPlan{RequestedStacks: []projectStack{stackGo}}
+			if active {
+				path = filepath.Join(projects, "demo.ps1")
+				original = "param([string]$ProjectDirectory)\nif ($ProjectDirectory -cne 'fixture-project') { throw 'project argument lost' }\n" + original
+				plan.Workspaces = []workspacePlan{{Name: "demo", Active: true, ProvisioningPath: path}}
+			}
+			writeTestFile(t, path, original)
+			if err := composeRequestedStackSnapshot(root, projects, plan); err != nil {
+				t.Fatal(err)
+			}
+			script := "$ErrorActionPreference = 'Stop'\nfunction Install-GoStack { Write-Output 'requested-stack-ran' }\n& '" + strings.ReplaceAll(path, "'", "''") + "'"
+			if active {
+				script += " -ProjectDirectory 'fixture-project'"
+			}
+			launcher := filepath.Join(root, "execute-snapshot.ps1")
+			writeTestFile(t, launcher, script)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			command := hiddenCommandContext(ctx, powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", launcher)
+			output, err := command.CombinedOutput()
+			if err != nil || strings.Join(strings.Fields(string(output)), "|") != "profile-ran|requested-stack-ran" {
+				t.Fatalf("snapshot execution: %s %v", output, err)
 			}
 		})
 	}
